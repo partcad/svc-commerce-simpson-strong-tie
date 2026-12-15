@@ -1,11 +1,26 @@
-# //pub/svc/commerce/simpson-strong-tie
+# Simpson Strong-Tie for PartCAD
 
-Simpson Strong-Tie: its connectors, fasteners and anchors as PartCAD parts,
-from its BIM and CAD library at strongtie.lv - a part per product code, built
-from the product's own 3D model (IFC) - and a store that says what to ask
-Simpson Strong-Tie for, and of whom, to buy them.
+`//pub/svc/commerce/simpson-strong-tie`: Simpson Strong-Tie's connectors,
+fasteners and anchors as PartCAD parts, from its
+[BIM and CAD library](https://www.strongtie.lv/en-LV/bim-and-cad-library) at
+strongtie.lv - a part per product code, built from the product's own 3D model
+(IFC) - and a store that buys them online at
+[Ottensten](https://ottensten.lv), in Latvia or Lithuania.
 
-### The catalogue
+## Usage
+
+```shell
+pc list packages //pub/svc/commerce/simpson-strong-tie/products
+pc list parts //pub/svc/commerce/simpson-strong-tie/products/connectors
+pc search parts -P //pub/svc/commerce/simpson-strong-tie/products -k AKR135
+pc info //pub/svc/commerce/simpson-strong-tie/products:AKR135G
+pc ide view //pub/svc/commerce/simpson-strong-tie/products:AKR135G
+pc ide view "//pub/svc/commerce/simpson-strong-tie/products:AKR135G;source=preview"
+pc supply quote //pub/svc/commerce/simpson-strong-tie/products:ABR9020#10 //pub/svc/commerce/simpson-strong-tie/products:CNA4.0X40#300
+pc supply order -p //pub/svc/commerce/simpson-strong-tie:ottensten <the quote's cart ID>
+```
+
+## The catalogue
 
 `//pub/svc/commerce/simpson-strong-tie/products` is Simpson Strong-Tie's
 BIM and CAD library, as https://www.strongtie.lv/en-LV/bim-and-cad-library
@@ -60,33 +75,57 @@ below as its supplier, so `pc supply quote` of a product, or of an
 assembly made of them, finds it with nothing more to declare - and finds
 any other store that sells the product as an alias of its part too.
 
-### The store
+## The store
 
-The provider `simpson-strong-tie` is Simpson Strong-Tie itself, which
-sells in Latvia through its Polish branch. strongtie.lv has no shop and
-publishes no prices, so:
+Simpson Strong-Tie sells only through stores: strongtie.lv has no shop and
+no prices. The provider `ottensten` buys its products at
+[Ottensten](https://ottensten.lv), an online store that sells Simpson
+Strong-Tie in Latvia and Lithuania - its storefront for the user's country
+(`ottensten.lt` in Lithuania, `ottensten.lv` anywhere else), or the one
+its `shop` parameter names. Its prices are public: each storefront is a
+Shopify store, which answers its collection of Simpson Strong-Tie products
+as JSON, and most of its variants are sold under Simpson Strong-Tie's own
+product codes.
 
-* `avail` says whether Simpson Strong-Tie sells a product code: whether
-  its library at strongtie.lv knows it;
-* a quote has no price. It says what to ask for, in whole product codes,
-  and whom to ask: Simpson Strong-Tie Poland, at
-  https://www.strongtie.lv/en-LV/contact-us, poland@strongtie.com or
-  +48 22 865 22 00;
-* `pc supply order` orders nothing, and says so: it answers with that
-  request as an e-mail to send.
+* `avail` says whether the store can sell a product code now: whether it
+  sells a variant as that code, priced and in stock. A code is found as it
+  is spelled, else written without its dots (`CNA40X40` is `CNA4.0X40`),
+  and a variant's SKU may carry its pack after the code
+  (`CSA5.0X35-SST-250PCS`).
+* A quote is the store's price, in euros, of whole packs. How many pieces
+  a variant is, the store says in its SKU, in an option of the package
+  quantity (`Daudzums iepakojumā: 250`), or in the product's title
+  (`250 gab.`, 250 pieces); else it is as many as the product code is (one
+  bracket; fifty screws of `SDW22600-R50E`). Of the variants of a code in
+  stock, the one that costs least for the pieces asked for is bought:
+  1,500 screws as one box of 1,500 rather than six of 250. The prices are
+  before the taxes and delivery that the store's checkout works out, as
+  the store itself says, and they are kept for an hour.
+* The quote's cart ID is a link that fills the store's cart with all of
+  it and opens its checkout: `https://ottensten.lv/cart/<variant>:<packs>,...`.
+  `pc supply order` orders nothing, since the checkout takes the address
+  and the payment: it answers with that link instead.
 
-### Choosing the files
+```shell
+$ pc supply quote --provider ottensten //pub/svc/commerce/simpson-strong-tie/products:ABR9020#10
+...
+INFO:  //pub/svc/commerce/simpson-strong-tie:ottensten: https://ottensten.lv/cart/...:10: 5.30 EUR
+```
 
-The catalogue plugin's parameters are the user's to set, for every part at
-once, in `~/.partcad/config.yaml`, by the plugin's name:
+## Choosing the files, and the storefront
+
+The plugins' parameters are the user's to set, in `~/.partcad/config.yaml`,
+by the plugin's name:
 
 ```yaml
 parameters:
   //pub/svc/commerce/simpson-strong-tie:strongtie_repo:
     source: preview      # the simplified models, without fastener holes
+  //pub/svc/commerce/simpson-strong-tie:ottensten:
+    shop: ottensten.lt   # Ottensten's prices in Lithuania
 ```
 
-### What the models are like
+## What the models are like
 
 They are Simpson Strong-Tie's, as its library has them, and three things
 about them are worth knowing:
@@ -109,49 +148,36 @@ about them are worth knowing:
   a solid. They draw, render and place as any part does; what needs a
   solid - a mass, a volume - does not have one yet.
 
-### What strongtie.lv is asked
+## What strongtie.lv and Ottensten are asked
 
-The plugin asks the JSON endpoint the library's own search page uses
+The catalogue asks the JSON endpoint the library's own search page uses
 (`/en-LV/bim-and-cad-library/search.json`), says who it is in its
 User-Agent, and keeps what it was answered for a day. A product line is a
 page of the library for every thirty products - Connectors, the largest,
 is twenty-one - read once a day at most; the files are fetched when a part
 is built, and PartCAD keeps them.
 
-### Development
+The store asks one storefront's Simpson Strong-Tie collection
+(`/collections/simpson-strong-tie/products.json`), one request for every
+250 products - sixty-three at ottensten.lv - and keeps it for an hour. It
+never asks for the cart: its link is for the user to open.
+
+## Development
 
 `strongtie.py` is both plugins. Its tests run it the way PartCAD does,
-against a library made up in the shape strongtie.lv answers in, and ask
-strongtie.lv for nothing; they need PartCAD's `plugin_models`, which they
-find in an installed `partcad`, in `$PARTCAD_WRAPPERS`, or in a PartCAD
+against a library made up in the shape strongtie.lv answers in and a
+storefront made up in Shopify's, and ask neither site for anything. They
+need PartCAD's `plugin_models`, which they find in an installed `partcad`, in `$PARTCAD_WRAPPERS`, or in a PartCAD
 checkout beside this one:
 
 ```shell
 $ pip install pytest
 $ python -m pytest tests
-$ STRONGTIE_LIVE=1 python -m pytest tests   # and against strongtie.lv itself
+$ STRONGTIE_LIVE=1 python -m pytest tests   # and against strongtie.lv and ottensten.lv
 ```
 
+## License
 
-## Usage
-```shell
-pc list packages //pub/svc/commerce/simpson-strong-tie/products
-pc list parts //pub/svc/commerce/simpson-strong-tie/products/connectors
-pc search parts -P //pub/svc/commerce/simpson-strong-tie/products -k AKR135
-pc info //pub/svc/commerce/simpson-strong-tie/products:AKR135G
-pc ide view //pub/svc/commerce/simpson-strong-tie/products:AKR135G
-pc ide view "//pub/svc/commerce/simpson-strong-tie/products:AKR135G;source=preview"
-pc supply quote --provider simpson-strong-tie //pub/svc/commerce/simpson-strong-tie/products:AKR135G#4
-```
-
-
-## Sub-Packages
-
-### [pub](https://github.com/partcad/partcad-index.git)
-
-### products
-Simpson Strong-Tie's products by product line, each built from its own IFC model.
-
-<br/><br/>
-
-*Generated by [PartCAD](https://partcad.org/)*
+Apache License 2.0; see [LICENSE](LICENSE). The models and the prices are Simpson
+Strong-Tie's and Ottensten's: nothing of theirs is in this repository, and the
+plugins fetch them when they are asked for.

@@ -19,11 +19,15 @@ global 'output'.
   the products of the line that have a 3D model; any product code can be named
   in any of them, the root included, and every one of them searches.
 
-* As the store 'simpson-strong-tie' (``avail``, ``quote``, ``order``) it is
-  Simpson Strong-Tie itself, which sells through its Polish branch in Latvia.
-  strongtie.lv has no shop and publishes no prices, so a quote says what to
-  ask for, and of whom, with no price; and an order is not placed online, but
-  answered with the request to send.
+* As the store 'ottensten' (``avail``, ``quote``, ``order``) it buys those
+  products at Ottensten, an online store that sells Simpson Strong-Tie in
+  Latvia (https://ottensten.lv) and Lithuania (https://ottensten.lt).
+  Simpson Strong-Tie sells only through such stores - strongtie.lv has no shop
+  and no prices - and Ottensten's are public: a Shopify store's own JSON,
+  whose variants are mostly sold under Simpson Strong-Tie's product codes. A
+  quote is Ottensten's price of whole packs, and its cart ID the link that
+  fills Ottensten's cart with them; ordering is done at Ottensten's checkout,
+  which that link opens, and 'order' places nothing.
 
 The library is asked through the JSON endpoint its own search page uses
 (``/en-LV/bim-and-cad-library/search.json``). A product code there has a
@@ -45,6 +49,7 @@ import concurrent.futures
 import re
 import urllib.parse
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal, InvalidOperation
 
 import plugin_models as pm
 
@@ -54,24 +59,32 @@ import plugin_models as pm
 #
 # v1: the library's products by product line, as IFC parts by product code;
 #     the store quoting no price.
-CACHE_VERSION = 1
+# v2: the products' supplier is the store 'ottensten', which quotes them.
+CACHE_VERSION = 2
 
 SITE = "https://www.strongtie.lv"
 LOCALE = "en-LV"
 LIBRARY = "%s/%s/bim-and-cad-library" % (SITE, LOCALE)
 SEARCH = LIBRARY + "/search.json"
-CONTACT = "%s/%s/contact-us" % (SITE, LOCALE)
 
 PACKAGE = "//pub/svc/commerce/simpson-strong-tie"
-STORE = "simpson-strong-tie"
+STORE = "ottensten"
 PROVIDER = "%s:%s" % (PACKAGE, STORE)
 VENDOR = "simpson-strong-tie"
+HOMEPAGE = "https://github.com/partcad/svc-commerce-simpson-strong-tie"
 
-# Who sells in Latvia: strongtie.lv's own contact page says that the Polish
-# branch serves Poland, Lithuania, Latvia and Estonia.
-BRANCH = "Simpson Strong-Tie Poland"
-BRANCH_EMAIL = "poland@strongtie.com"
-BRANCH_PHONE = "+48 22 865 22 00"
+# Ottensten's storefronts, by the country of the user they are for. Each is a
+# Shopify store of its own, with its own range and prices; its Simpson
+# Strong-Tie products are one collection. (ottensten.ee sells next to none.)
+SHOPS = {"LV": "ottensten.lv", "LT": "ottensten.lt"}
+DEFAULT_SHOP = "ottensten.lv"
+SHOP_DOMAIN = re.compile(r"^ottensten\.[a-z]{2,3}$")
+SHOP_COLLECTION = "simpson-strong-tie"
+# Shopify answers a collection 250 products a page at most.
+SHOP_PAGE_SIZE = 250
+SHOP_MAX_PAGES = 10
+# How long a price is kept: an hour, as long as a quote is good for.
+PRICE_TTL = 3600
 CURRENCY = "EUR"
 
 # The product lines strongtie.lv lists, as its library's 'productRange' filter
@@ -183,7 +196,7 @@ class StrongTie(pm.Site):
     TITLE = "Simpson Strong-Tie"
     URL = LIBRARY
     VERSION = CACHE_VERSION
-    HOMEPAGE = "https://github.com/partcad/svc-commerce-simpson-strong-tie"
+    HOMEPAGE = HOMEPAGE
     DESC = (
         "Simpson Strong-Tie's connectors, fasteners and anchors, from its BIM and CAD library at strongtie.lv: "
         "a part per product code, built from the product's own 3D model (IFC), and bought by that code."
@@ -382,8 +395,8 @@ class StrongTie(pm.Site):
             # of the library, which a product line only narrows.
             "searchScope": "tree",
             "instanceKinds": ["part"],
-            # Every product is bought by its code from Simpson Strong-Tie, or
-            # from a store that sells it as an alias of the part.
+            # Every product is bought by its code at the package's store, or at
+            # any store that sells it as an alias of the part.
             "suppliers": {PROVIDER: {}},
         }
         if line is None:
@@ -433,6 +446,185 @@ class StrongTie(pm.Site):
 
 
 # --- the store ---------------------------------------------------------------
+#
+# Ottensten sells Simpson Strong-Tie online in Latvia and Lithuania. Each of its
+# storefronts is a Shopify store, and a Shopify store answers its collections as
+# JSON (/collections/<handle>/products.json): every product with its variants,
+# each variant with its SKU, its price and whether it can be bought. Most of
+# Ottensten's SKUs are Simpson Strong-Tie's product codes as they are; some are
+# written without the dot (CNA40X40 for CNA4.0X40), and some with the pack after
+# them (CSA5.0X35-SST-250PCS). Where a variant is a pack of several, the store
+# says so in its SKU, in an option of the package quantity ('Daudzums
+# iepakojumā: 250'), or in the product's title ('250 gab.', 250 pieces).
+
+
+class Offer:
+    """One variant of one of the store's products: what it is sold as, for how much, and how many it is."""
+
+    def __init__(self, domain, product, variant):
+        self.sku = str(variant.get("sku") or "").strip()
+        self.code, pack = split_sku(self.sku)
+        # Else as many as the product code is: a box of fifty, sold as
+        # SDW22600-R50E, is fifty.
+        self.pack = pack or option_pack(product, variant) or title_pack(product) or pack_of(self.code)
+        self.price = as_price(variant.get("price"))
+        self.available = bool(variant.get("available"))
+        self.id = variant.get("id")
+        title = str(product.get("title") or "").strip()
+        option = str(variant.get("title") or "").strip()
+        self.title = title if option in ("", "Default Title") else "%s - %s" % (title, option)
+        self.url = "https://%s/products/%s?variant=%s" % (domain, product.get("handle"), self.id)
+
+    def names(self, code, loosely=False):
+        """Whether this is sold as 'code': as it is spelled, or, 'loosely', written without its dots."""
+        if loosely:
+            return loose(self.code) == loose(code)
+        return self.code.casefold() == code.casefold()
+
+    def buyable(self):
+        return self.available and self.price is not None and isinstance(self.id, int)
+
+    def packs_for(self, pieces):
+        return -(-pieces // self.pack)
+
+    def cost_of(self, pieces):
+        return self.price * self.packs_for(pieces)
+
+
+def split_sku(sku):
+    """(the product code a SKU is, how many pieces it says it is, or None).
+
+    'CSA5.0X35-SST-250PCS' is (CSA5.0X35, 250); 'ABR9020' is (ABR9020, None).
+    """
+    text = sku.strip().rstrip(".")
+    base, sst, rest = text.partition("-SST")
+    if sst:
+        # 'CSA5.0X40S-SST-A4-1500': the stainless grade, then the pack.
+        count = re.search(r"-(\d+)(?:PCS)?$", rest, re.IGNORECASE)
+        return base, int(count.group(1)) if count else None
+    count = re.match(r"^(.+?)-(\d+)PCS$", text, re.IGNORECASE)
+    if count:
+        return count.group(1), int(count.group(2))
+    return text, None
+
+
+# What a store names the option of how many come in a package, in Latvian,
+# Lithuanian, Estonian and English.
+PACKAGE_OPTION = re.compile(r"daudzums|iepakojum|kiekis|pakuot|kogus|pakend|quantity|pack", re.IGNORECASE)
+
+
+def option_pack(product, variant):
+    """How many pieces a variant is, as an option of the package quantity says; None where none does."""
+    for index, option in enumerate(product.get("options") or []):
+        name = option.get("name") if isinstance(option, dict) else option
+        if name and PACKAGE_OPTION.search(str(name)):
+            value = re.match(r"\s*(\d+)", str(variant.get("option%d" % (index + 1)) or ""))
+            if value and int(value.group(1)) > 0:
+                return int(value.group(1))
+    return None
+
+
+def title_pack(product):
+    """How many pieces each variant of a product is, as its title says ('250 gab.'); None where it does not."""
+    found = re.search(r"(\d+)\s*(?:gab|vnt|tk|pcs)\b", str(product.get("title") or ""), re.IGNORECASE)
+    return int(found.group(1)) if found and int(found.group(1)) > 1 else None
+
+
+def loose(code):
+    """A product code without what stores write it with or without: 'CNA4.0X40' and 'CNA40X40' are 'cna40x40'."""
+    return re.sub(r"[^0-9a-z/]", "", code.casefold())
+
+
+def as_price(value):
+    """A price as a Decimal, or None where it is none: Shopify says 0.00 of a variant that is not sold."""
+    try:
+        price = Decimal(str(value))
+    except (InvalidOperation, ValueError):
+        return None
+    return price if price.is_finite() and price > 0 else None
+
+
+class Shop:
+    """One of Ottensten's storefronts, as the store asks it."""
+
+    def __init__(self, request):
+        self.request = request or {}
+        self.domain = self.choose_domain()
+        self.http = pm.Http(
+            "ottensten", "Mozilla/5.0 (compatible; PartCAD-strongtie/%d; +%s)" % (CACHE_VERSION, HOMEPAGE)
+        )
+        self._offers = None
+
+    def choose_domain(self):
+        """The 'shop' parameter where it is set; else the storefront of the user's country; else ottensten.lv."""
+        said = str((self.request.get("parameters") or {}).get("shop") or "").strip().lower()
+        said = re.sub(r"^https?://", "", said).strip("/")
+        if said:
+            if not SHOP_DOMAIN.match(said):
+                raise Exception(
+                    "'shop' is one of Ottensten's storefronts (%s), not '%s'" % (", ".join(SHOPS.values()), said)
+                )
+            return said
+        country = str((self.request.get("userInfo") or {}).get("country") or "").upper()
+        return SHOPS.get(country, DEFAULT_SHOP)
+
+    def products(self):
+        """Every product of the store's Simpson Strong-Tie collection."""
+        products = []
+        for page in range(1, SHOP_MAX_PAGES + 1):
+            url = "https://%s/collections/%s/products.json?%s" % (
+                self.domain,
+                SHOP_COLLECTION,
+                urllib.parse.urlencode({"limit": SHOP_PAGE_SIZE, "page": page}),
+            )
+            what = "%s's Simpson Strong-Tie products%s" % (self.domain, " (page %d)" % page if page > 1 else "")
+            try:
+                answer = self.http.json(
+                    url, what, ttl=PRICE_TTL, valid=lambda value: isinstance(value, dict) and "products" in value
+                )
+            except pm.SiteError as e:
+                raise Exception(str(e)) from None
+            found = answer.get("products") if isinstance(answer, dict) else None
+            if not isinstance(found, list):
+                raise Exception("%s did not answer the way a Shopify store answers" % what)
+            products.extend(product for product in found if isinstance(product, dict))
+            if len(found) < SHOP_PAGE_SIZE:
+                break
+        return products
+
+    def offers(self):
+        if self._offers is None:
+            self._offers = [
+                Offer(self.domain, product, variant)
+                for product in self.products()
+                for variant in product.get("variants") or []
+                if isinstance(variant, dict) and str(variant.get("sku") or "").strip()
+            ]
+        return self._offers
+
+    def offers_of(self, code):
+        """The variants sold as 'code': spelled as it is, else without the dots."""
+        code = (code or "").strip()
+        if not code:
+            return []
+        return [o for o in self.offers() if o.names(code)] or [o for o in self.offers() if o.names(code, loosely=True)]
+
+    def best_for(self, code, pieces):
+        """The variant to buy 'pieces' of 'code' as: the cheapest in whole packs of those that can be bought."""
+        offers = self.offers_of(code)
+        if not offers:
+            raise Exception("%s does not sell Simpson Strong-Tie's '%s'" % (self.domain, code))
+        buyable = [o for o in offers if o.buyable()]
+        if not buyable:
+            raise Exception(
+                "%s cannot sell Simpson Strong-Tie's '%s' now: it is out of stock (%s)"
+                % (self.domain, code, offers[0].url)
+            )
+        return min(buyable, key=lambda o: (o.cost_of(pieces), o.pack))
+
+    def cart_link(self, items):
+        """The link that fills the store's cart with 'items' [(variant id, how many)] and opens its checkout."""
+        return "https://%s/cart/%s" % (self.domain, ",".join("%d:%d" % item for item in items))
 
 
 def order_lines(cart):
@@ -459,93 +651,84 @@ def order_lines(cart):
     return [(vendor, sku, -(-count // per_sku)) for (vendor, sku), (count, per_sku) in sorted(needed.items())]
 
 
-def what_to_ask(lines):
-    """'4 x AKR135G, 2 x SDW22600-R50E (50 each)'."""
-    said = []
-    for line in lines:
-        text = "%d x %s" % (line["count"], line["sku"])
-        if line.get("countPerSku", 1) > 1:
-            text += " (%d each)" % line["countPerSku"]
-        said.append(text)
-    return ", ".join(said)
-
-
-def cart_id(lines):
-    """What a quote was for, as the cart ID 'order' is handed back: 'AKR135G=4&SDW22600-R50E=2'."""
-    return urllib.parse.urlencode([(line["sku"], line["count"]) for line in lines])
-
-
-def lines_of_cart(cart):
-    return [
-        {"sku": sku, "count": int(count), "countPerSku": pack_of(sku)}
-        for sku, count in urllib.parse.parse_qsl(cart or "", keep_blank_values=True)
-    ]
-
-
-def ask_for(lines):
-    """'ask Simpson Strong-Tie Poland, which serves Latvia, for 4 x AKR135G - at <where>'."""
-    return "ask %s, which serves Latvia, for %s - at %s, %s or %s" % (
-        BRANCH,
-        what_to_ask(lines),
-        CONTACT,
-        BRANCH_EMAIL,
-        BRANCH_PHONE,
-    )
-
-
-def currency():
-    value = str(((request.get("parameters") or {}).get("currency")) or CURRENCY).strip().upper()
-    return value or CURRENCY
-
-
-def available(site, vendor, sku):
-    """Whether Simpson Strong-Tie sells 'sku': whether its library at strongtie.lv knows the product code."""
-    if vendor != VENDOR or not sku or not site.valid_id(str(sku).strip()):
+def available(shop, vendor, sku):
+    """Whether the store can sell 'sku' now: a variant sold as that product code, priced and in stock."""
+    if vendor != VENDOR or not sku:
         return False
-    code, _ = site.product_documents(str(sku))
-    return code is not None
+    return any(offer.buyable() for offer in shop.offers_of(str(sku)))
 
 
-def quote(site, cart):
-    lines = []
+def quote(shop, cart):
+    """What the store asks for the cart, in whole packs, and the link that fills its cart with them."""
+    lines, items, total = [], {}, Decimal(0)
     for vendor, sku, count in order_lines(cart):
         if vendor != VENDOR:
             raise Exception("SKU '%s' is sold by '%s', not by Simpson Strong-Tie" % (sku, vendor))
-        code, _ = site.product_documents(sku) if site.valid_id(sku.strip()) else (None, [])
-        if code is None:
-            raise Exception("Simpson Strong-Tie has no product '%s' at strongtie.lv (%s)" % (sku, library_url(sku)))
-        lines.append({"sku": code, "count": count, "countPerSku": pack_of(code), "url": library_url(code)})
+        # A SKU of Simpson Strong-Tie's can itself be a box (SDW22600-R50E).
+        pieces = count * pack_of(sku)
+        offer = shop.best_for(sku, pieces)
+        packs = offer.packs_for(pieces)
+        price = offer.price * packs
+        total += price
+        items[offer.id] = items.get(offer.id, 0) + packs
+        lines.append(
+            {
+                "sku": sku,
+                "count": count,
+                "pieces": pieces,
+                "storeSku": offer.sku,
+                "piecesPerPack": offer.pack,
+                "packs": packs,
+                "unitPrice": float(offer.price),
+                "price": float(price),
+                "title": offer.title,
+                "url": offer.url,
+            }
+        )
+    link = shop.cart_link(sorted(items.items()))
     return {
         "qos": cart.get("qos"),
-        # strongtie.lv has no shop, and publishes no prices.
-        "price": None,
-        "currency": currency(),
-        "cartId": cart_id(lines),
-        "message": "Simpson Strong-Tie publishes no prices online: %s." % ask_for(lines),
-        "expire": (NOW + timedelta(days=30)).timestamp(),
+        "price": float(total),
+        "currency": CURRENCY,
+        # The link that fills the store's cart: what 'order' opens.
+        "cartId": link,
+        "message": "%s's prices, before the taxes and delivery its checkout adds: %s. Check out at %s"
+        % (shop.domain, what_was_quoted(lines), link),
+        "expire": (NOW + timedelta(seconds=PRICE_TTL)).timestamp(),
         "lines": lines,
     }
 
 
-def order_request(cart):
-    """The order to send, as a mailto: link with its text in it."""
-    lines = lines_of_cart(cart)
-    if not lines:
-        raise Exception("The quote names nothing to order")
-    body = (
-        "Hello,\n\nPlease quote and confirm an order of the following Simpson Strong-Tie products, "
-        "with delivery to Latvia:\n\n%s\n\nThank you."
-        % "\n".join(
-            "  %d x %s%s"
-            % (line["count"], line["sku"], " (%d each)" % line["countPerSku"] if line["countPerSku"] > 1 else "")
-            for line in lines
-        )
-    )
-    link = "mailto:%s?%s" % (
-        BRANCH_EMAIL,
-        urllib.parse.urlencode({"subject": "Order request", "body": body}, quote_via=urllib.parse.quote),
-    )
-    return lines, link
+def what_was_quoted(lines):
+    """'10 x ABR9020 at 0.53, 2 packs of 250 CNA40X40 at 7.10'."""
+    said = []
+    for line in lines:
+        if line["piecesPerPack"] > 1:
+            said.append(
+                "%d %s of %d %s at %.2f"
+                % (
+                    line["packs"],
+                    "pack" if line["packs"] == 1 else "packs",
+                    line["piecesPerPack"],
+                    line["storeSku"],
+                    line["unitPrice"],
+                )
+            )
+        else:
+            said.append("%d x %s at %.2f" % (line["packs"], line["storeSku"], line["unitPrice"]))
+    return ", ".join(said)
+
+
+def checkout_of(cart):
+    """The checkout link a quote's cart ID is, checked to be one of Ottensten's."""
+    parts = urllib.parse.urlsplit(str(cart or "").strip())
+    if (
+        parts.scheme != "https"
+        or not SHOP_DOMAIN.match(parts.netloc)
+        or not re.match(r"^/cart/\d+:\d+(,\d+:\d+)*$", parts.path)
+    ):
+        raise Exception("'%s' is not the cart of a quote from Ottensten" % cart)
+    return urllib.parse.urlunsplit((parts.scheme, parts.netloc, parts.path, "", ""))
 
 
 if __name__ == "get":
@@ -556,18 +739,19 @@ elif __name__ == "caps":
     output = {}
 
 elif __name__ == "avail":
-    output = {"available": available(StrongTie(request), request.get("vendor"), request.get("sku"))}
+    output = {"available": available(Shop(request), request.get("vendor"), request.get("sku"))}
 
 elif __name__ == "quote":
-    output = quote(StrongTie(request), request["cart"])
+    output = quote(Shop(request), request["cart"])
 
 elif __name__ == "order":
-    # Nothing is ordered online, so there is nothing to agree to: the dry run
-    # PartCAD asks first fails, saying what to send instead.
-    lines, link = order_request(request.get("cartId"))
+    # Ottensten takes an order at its checkout, which takes the buyer's
+    # address and payment there: nothing is ordered here, and the dry run
+    # PartCAD asks first fails, with the link that opens the checkout instead.
+    link = checkout_of(request.get("cartId"))
     raise Exception(
-        "Simpson Strong-Tie takes no orders online, and nothing was ordered: %s. This link opens the request "
-        "in your e-mail: %s" % (ask_for(lines), link)
+        "Ottensten takes orders at its own checkout, and nothing was ordered here. Open %s to check out the "
+        "quote's cart there, with your address and payment, and the taxes and delivery added." % link
     )
 
 elif __name__ != "__main__":

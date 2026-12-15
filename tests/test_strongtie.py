@@ -11,7 +11,10 @@ strongtie.lv is not asked for anything. PartCAD's 'plugin_models' is what asks
 it, and a made-up library answers instead, in the shape strongtie.lv's
 'search.json' answers in: thirty documents a page, a document per file of a
 product, each naming its product codes, its format, whether it is the 3D
-model as drawn or simplified, and the product lines it is in.
+model as drawn or simplified, and the product lines it is in. And a made-up
+Ottensten answers for the store, in the shape a Shopify store answers its
+collections in: products, their options, and their variants' SKUs, prices and
+stock.
 
     python -m pytest tests
     STRONGTIE_LIVE=1 python -m pytest tests   # and against strongtie.lv itself
@@ -28,7 +31,7 @@ import plugin_models as pm
 import pytest
 
 SCRIPT = Path(__file__).resolve().parent.parent / "strongtie.py"
-PROVIDER = "//pub/svc/commerce/simpson-strong-tie:simpson-strong-tie"
+PROVIDER = "//pub/svc/commerce/simpson-strong-tie:ottensten"
 
 EXTENSIONS = {"IFC": "ifc", "STL": "stl", "SAT": "sat", "DWG": "dwg", "PDF": "pdf", "DRAWING_3D_REVIT": "rfa"}
 
@@ -71,8 +74,9 @@ def product(code, lines=("G10_SST", "A10_LV_SST"), formats=("IFC", "STL", "SAT")
 class FakeLibrary:
     """strongtie.lv as plugin_models' HTTP client sees it: search.json, and the files under /medias/."""
 
-    def __init__(self, documents):
+    def __init__(self, documents, shops=None):
         self.documents = documents
+        self.shops = shops or {}
         self.requested = []
         self.agents = set()
 
@@ -91,6 +95,8 @@ class FakeLibrary:
 
     def answer(self, url):
         parts = urllib.parse.urlsplit(url)
+        if parts.netloc in self.shops:
+            return self.shop(parts)
         if parts.netloc != "www.strongtie.lv":
             return 404, b"Not found"
         if parts.path == "/en-LV/bim-and-cad-library/search.json":
@@ -114,6 +120,15 @@ class FakeLibrary:
             return 200, ("ISO-10303-21;\n/* %s */\n" % parts.path[len("/medias/") :]).encode()
         return 404, b"<html>Not found</html>"
 
+    def shop(self, parts):
+        """A Shopify storefront: its collection of Simpson Strong-Tie products, page by page."""
+        if parts.path != "/collections/simpson-strong-tie/products.json":
+            return 404, b"<html>Not found</html>"
+        query = dict(urllib.parse.parse_qsl(parts.query))
+        limit, page = int(query.get("limit", 30)), int(query.get("page", 1))
+        products = self.shops[parts.netloc][(page - 1) * limit : page * limit]
+        return 200, json.dumps({"products": products}).encode()
+
     def request(self, http, url, headers=None, data=None, method=None, timeout=60):
         self.requested.append(url)
         self.agents.add(http.user_agent)
@@ -135,10 +150,75 @@ CATALOGUE = (
 )
 
 
+VARIANT_IDS = iter(range(56510412980001, 56510412999999))
+
+
+def shopify_product(handle, title, options, variants):
+    """A product as a Shopify store's JSON has it: variants of (SKU, price, in stock, option values)."""
+    return {
+        "id": next(VARIANT_IDS),
+        "title": title,
+        "handle": handle,
+        "vendor": "Simpson Strong-Tie",
+        "options": [{"name": name, "position": n + 1, "values": []} for n, name in enumerate(options)],
+        "variants": [
+            dict(
+                {"id": next(VARIANT_IDS), "title": " / ".join(values), "sku": sku, "price": price, "available": stock},
+                **{"option%d" % (n + 1): value for n, value in enumerate(values)},
+            )
+            for sku, price, stock, values in variants
+        ],
+    }
+
+
+OTTENSTEN_LV = [
+    shopify_product(
+        "simpson-strong-tie-ce-sertificeti-stura-lenki-abr",
+        "Simpson Strong-Tie Pastiprināts leņķis koka un tērauda konstrukcijām",
+        ["Izmērs"],
+        [("ABR7015", "0.66", True, ["ABR7015"]), ("ABR9020", "0.53", True, ["ABR9020"])],
+    ),
+    # Sold in 250s, as the title says, under codes written without their dots.
+    shopify_product(
+        "simpson-strong-tie-cna-enkurnaglas-40mm-garuma",
+        "Enkurnaglas CE sertificētas (35 - 100 mm; 250 gab.) Simpson-Strong-Tie",
+        ["Diametrs", "Garums"],
+        [("CNA31X35", "0.00", False, ["3.1 mm", "35 mm"]), ("CNA40X40", "7.10", True, ["4 mm", "40 mm"])],
+    ),
+    # Sold in 250s and 1500s, as the SKUs and an option of the package say.
+    shopify_product(
+        "enkurskruve-csa-5x50mm",
+        "Simpson Strong-Tie enkurskrūves koka konstrukcijām 5 mm x 35-80 mm",
+        ["Garums", "Daudzums iepakojumā"],
+        [
+            ("CSA5.0X40-SST-250PCS", "27.59", True, ["40 mm", "250"]),
+            ("CSA5.0X40-SST-1500", "140.00", True, ["40 mm", "1500"]),
+            (None, "0.00", False, ["35 mm", "1500"]),
+        ],
+    ),
+    shopify_product(
+        "akr-pastiprinats-lenkis",
+        "Simpson Strong-Tie AKR pastiprinātais leņķis",
+        ["Izmērs"],
+        [("AKR135G", "9.32", True, ["AKR135G"]), ("AKR135LG", "9.80", False, ["AKR135LG"])],
+    ),
+    # The same code twice: the cheaper one is bought.
+    shopify_product("akr135g-2", "AKR135G", ["Title"], [("AKR135G", "9.95", True, ["Default Title"])]),
+    # A code that is itself a box of fifty, sold under it.
+    shopify_product("sdw-ewp-ply", "SDW skrūves", ["Title"], [("SDW22600-R50E", "30.00", True, ["Default Title"])]),
+    shopify_product("pelu-barjera", "Grauzēju fasādes barjera", ["Platums"], [("GAR25/42/25", "113.55", True, ["67"])]),
+]
+
+OTTENSTEN_LT = [
+    shopify_product("akr", "Simpson Strong-Tie AKR kampas", ["Dydis"], [("AKR135G", "10.10", True, ["AKR135G"])])
+]
+
+
 @pytest.fixture
 def library(monkeypatch, tmp_path):
-    fake = FakeLibrary(list(CATALOGUE))
+    fake = FakeLibrary(list(CATALOGUE), {"ottensten.lv": OTTENSTEN_LV, "ottensten.lt": OTTENSTEN_LT})
     monkeypatch.setenv("PARTCAD_STRONGTIE_CACHE", str(tmp_path / "cache"))
+    monkeypatch.setenv("PARTCAD_OTTENSTEN_CACHE", str(tmp_path / "shop"))
     monkeypatch.setattr(pm.Http, "request", lambda http, url, **kwargs: fake.request(http, url, **kwargs))
     return fake
 
@@ -401,83 +481,145 @@ def test_pack_of(strongtie):
     assert pack_of("N3.75X30G/1KG") == 1
 
 
+def test_what_a_store_sku_is(strongtie):
+    split = strongtie["split_sku"]
+    assert split("ABR9020") == ("ABR9020", None)
+    assert split("CSA5.0X35-SST-250PCS") == ("CSA5.0X35", 250)
+    assert split("CSA5.0X40S-SST-A4-1500") == ("CSA5.0X40S", 1500)
+    # 'A4' is a grade of stainless steel, not four of anything.
+    assert split("CSA5.0X40S-SST-A4") == ("CSA5.0X40S", None)
+    assert split("CNA4.0X40-250PCS") == ("CNA4.0X40", 250)
+    assert split("SDW22600-R50E") == ("SDW22600-R50E", None)
+    assert split("SPF170L.") == ("SPF170L", None)
+    loose = strongtie["loose"]
+    assert loose("CNA4.0X40") == loose("CNA40X40") == "cna40x40"
+    assert loose("BSNN100/140") == "bsnn100/140"
+
+
+def avail(sku, vendor="simpson-strong-tie", **request):
+    request.update({"vendor": vendor, "sku": sku, "count": 1, "count_per_sku": 1})
+    return run("avail", request)["output"]["available"]
+
+
 def test_avail(library):
-    def avail(vendor, sku):
-        return run("avail", {"vendor": vendor, "sku": sku, "count": 1, "count_per_sku": 1})["output"]["available"]
+    assert avail("ABR9020") is True
+    # Written without its dots, and in packs, at the store.
+    assert avail("CNA4.0X40") is True
+    assert avail("CSA5.0X40") is True
+    # Out of stock, not sold for anything, or not sold at all.
+    assert avail("AKR135LG") is False
+    assert avail("CNA3.1X35") is False
+    assert avail("NOPE123") is False
+    assert avail(None) is False
+    assert avail("ABR9020", vendor="homedepot") is False
 
-    assert avail("simpson-strong-tie", "AKR135G") is True
-    # Sold, whether or not the library has a 3D model of it.
-    assert avail("simpson-strong-tie", "ETA") is True
-    assert avail("simpson-strong-tie", "NOPE123") is False
-    assert avail("simpson-strong-tie", None) is False
-    assert avail("homedepot", "AKR135G") is False
+
+def skus(*lines):
+    return {"skus": [{"vendor": "simpson-strong-tie", "sku": sku, "count": count} for sku, count in lines]}
 
 
-def test_a_quote_says_what_to_ask_for_and_of_whom(library):
-    cart = {
-        "qos": "normal",
-        "parts": {
-            "a": {"vendor": "simpson-strong-tie", "sku": "AKR135G", "count": 4, "count_per_sku": 1},
-            "b": {"vendor": "simpson-strong-tie", "sku": "SDW22600-R50E", "count": 60, "count_per_sku": 50},
-        },
-        "skus": [
-            {"vendor": "simpson-strong-tie", "sku": "AKR135G", "count": 4, "parts": ["a"]},
-            {"vendor": "simpson-strong-tie", "sku": "SDW22600-R50E", "count": 2, "parts": ["b"]},
-        ],
-    }
-    output = run("quote", {"cart": cart, "parameters": {"currency": "EUR"}})["output"]
-    assert output["price"] is None
+def store_id(sku, products=OTTENSTEN_LV, price=None):
+    return next(
+        v["id"] for p in products for v in p["variants"] if v["sku"] == sku and (price is None or v["price"] == price)
+    )
+
+
+def test_a_quote_is_the_store_s_price_of_whole_packs(library):
+    cart = dict(skus(("ABR9020", 10), ("CNA4.0X40", 300), ("AKR135G", 4)), qos="normal", parts={})
+    output = run("quote", {"cart": cart})["output"]
+    # 10 brackets, 2 packs of 250 nails, 4 brackets of the cheaper of two.
+    assert output["price"] == pytest.approx(10 * 0.53 + 2 * 7.10 + 4 * 9.32)
     assert output["currency"] == "EUR"
     assert output["qos"] == "normal"
-    assert output["cartId"] == "AKR135G=4&SDW22600-R50E=2"
-    assert [(line["sku"], line["count"]) for line in output["lines"]] == [("AKR135G", 4), ("SDW22600-R50E", 2)]
+    nails = output["lines"][1]
+    assert (nails["storeSku"], nails["pieces"], nails["piecesPerPack"], nails["packs"]) == ("CNA40X40", 300, 250, 2)
+    assert nails["url"].startswith(
+        "https://ottensten.lv/products/simpson-strong-tie-cna-enkurnaglas-40mm-garuma?variant="
+    )
+    items = sorted([(store_id("ABR9020"), 10), (store_id("CNA40X40"), 2), (store_id("AKR135G", price="9.32"), 4)])
+    link = "https://ottensten.lv/cart/" + ",".join("%d:%d" % item for item in items)
+    assert output["cartId"] == link
     message = output["message"]
-    assert message.startswith("Simpson Strong-Tie publishes no prices online: ask Simpson Strong-Tie Poland")
-    assert "for 4 x AKR135G, 2 x SDW22600-R50E (50 each) - at " in message
-    assert "poland@strongtie.com" in message and "https://www.strongtie.lv/en-LV/contact-us" in message
+    assert message.startswith("ottensten.lv's prices, before the taxes and delivery its checkout adds: ")
+    assert "10 x ABR9020 at 0.53, 2 packs of 250 CNA40X40 at 7.10, 4 x AKR135G at 9.32" in message
+    assert message.endswith("Check out at " + link)
+
+
+def test_the_pack_that_costs_least(library):
+    def bought(pieces):
+        (line,) = run("quote", {"cart": skus(("CSA5.0X40", pieces))})["output"]["lines"]
+        return line["storeSku"], line["packs"], line["price"]
+
+    assert bought(1200) == ("CSA5.0X40-SST-250PCS", 5, pytest.approx(5 * 27.59))
+    assert bought(1500) == ("CSA5.0X40-SST-1500", 1, pytest.approx(140.00))
+
+
+def test_a_code_that_is_a_box(library):
+    # Two of SDW22600-R50E are a hundred screws: two boxes of fifty.
+    (line,) = run("quote", {"cart": skus(("SDW22600-R50E", 2))})["output"]["lines"]
+    assert (line["pieces"], line["piecesPerPack"], line["packs"], line["price"]) == (100, 50, 2, 60.0)
 
 
 def test_a_quote_for_a_partcad_that_sends_the_parts_alone(library):
     cart = {
         "parts": {
-            "a": {"vendor": "simpson-strong-tie", "sku": "SDW22600-R50E", "count": 60, "count_per_sku": 50},
-            "b": {"vendor": "simpson-strong-tie", "sku": "akr135g", "count": 3, "count_per_sku": 1},
+            "a": {"vendor": "simpson-strong-tie", "sku": "CNA4.0X40", "count": 600, "count_per_sku": 1},
+            "b": {"vendor": "simpson-strong-tie", "sku": "ABR9020", "count": 3, "count_per_sku": 1},
         }
     }
     output = run("quote", {"cart": cart})["output"]
-    # Whole boxes, and each code as the library spells it.
-    assert [(line["sku"], line["count"]) for line in output["lines"]] == [("SDW22600-R50E", 2), ("AKR135G", 3)]
-    assert output["currency"] == "EUR"
+    assert [(line["sku"], line["packs"]) for line in output["lines"]] == [("ABR9020", 3), ("CNA4.0X40", 3)]
 
 
-def test_a_quote_for_what_simpson_strong_tie_does_not_sell(library):
-    other = {"skus": [{"vendor": "homedepot", "sku": "321563353", "count": 1}], "parts": {}}
+def test_a_quote_for_what_the_store_does_not_sell(library):
     with pytest.raises(Exception, match="sold by 'homedepot'"):
-        run("quote", {"cart": other})
-    unknown = {"skus": [{"vendor": "simpson-strong-tie", "sku": "NOPE123", "count": 1}], "parts": {}}
-    with pytest.raises(Exception, match="no product 'NOPE123'"):
-        run("quote", {"cart": unknown})
-    nothing = {"parts": {"a": {"count": 1}}}
+        run("quote", {"cart": {"skus": [{"vendor": "homedepot", "sku": "321563353", "count": 1}], "parts": {}}})
+    with pytest.raises(Exception, match="ottensten.lv does not sell Simpson Strong-Tie's 'NOPE123'"):
+        run("quote", {"cart": skus(("NOPE123", 1))})
+    with pytest.raises(Exception, match="cannot sell Simpson Strong-Tie's 'AKR135LG' now: it is out of stock"):
+        run("quote", {"cart": skus(("AKR135LG", 1))})
     with pytest.raises(Exception, match="has no vendor and SKU"):
-        run("quote", {"cart": nothing})
+        run("quote", {"cart": {"parts": {"a": {"count": 1}}}})
 
 
-def test_an_order_is_not_placed_online(library):
+def test_the_storefront_of_the_user_s_country(library):
+    def akr(**request):
+        (line,) = run("quote", dict(request, cart=skus(("AKR135G", 1))))["output"]["lines"]
+        return line["unitPrice"], line["url"].split("/")[2]
+
+    assert akr() == (9.32, "ottensten.lv")
+    assert akr(userInfo={"country": "LV"}) == (9.32, "ottensten.lv")
+    assert akr(userInfo={"country": "LT"}) == (10.10, "ottensten.lt")
+    assert akr(userInfo={"country": "EE"}) == (9.32, "ottensten.lv")
+    # Or the one the user says.
+    assert akr(userInfo={"country": "LV"}, parameters={"shop": "https://ottensten.lt/"}) == (10.10, "ottensten.lt")
+    with pytest.raises(Exception, match="'shop' is one of Ottensten's storefronts"):
+        akr(parameters={"shop": "shop.example.com"})
+
+
+def test_prices_are_kept_an_hour(library):
+    run("quote", {"cart": skus(("ABR9020", 1))})
+    asked = len(library.requested)
+    assert asked == 1
+    run("avail", {"vendor": "simpson-strong-tie", "sku": "AKR135G"})
+    assert len(library.requested) == asked
+
+
+def test_an_order_is_placed_at_the_store_s_checkout(library):
+    link = run("quote", {"cart": skus(("ABR9020", 2))})["output"]["cartId"]
+    asked = len(library.requested)
     with pytest.raises(Exception) as raised:
-        run("order", {"cartId": "AKR135G=4&SDW22600-R50E=2", "dryRun": True})
+        run("order", {"cartId": link, "dryRun": True})
     message = str(raised.value)
-    assert "nothing was ordered" in message
-    assert "4 x AKR135G, 2 x SDW22600-R50E (50 each)" in message
-    link = message[message.index("mailto:") :]
-    assert link.startswith("mailto:poland@strongtie.com?subject=Order%20request&body=")
-    body = urllib.parse.unquote(link.partition("&body=")[2])
-    assert "  4 x AKR135G\n  2 x SDW22600-R50E (50 each)" in body
-    assert library.requested == []
+    assert "nothing was ordered here" in message
+    assert "Open %s to check out" % link in message
+    assert len(library.requested) == asked
 
 
-def test_an_order_of_nothing(library):
-    with pytest.raises(Exception, match="names nothing to order"):
-        run("order", {"cartId": "", "dryRun": True})
+def test_an_order_of_a_cart_that_is_not_ottensten_s(library):
+    for cart in ("", "AKR135G=4", "https://shop.example.com/cart/1:2", "http://ottensten.lv/cart/1:2"):
+        with pytest.raises(Exception, match="is not the cart of a quote from Ottensten"):
+            run("order", {"cartId": cart, "dryRun": True})
 
 
 def test_caps_and_unknown_apis(library):
@@ -512,4 +654,18 @@ def test_live_search_and_a_product_line(monkeypatch, tmp_path):
     assert fasteners["SDW22600-R50E"]["count_per_sku"] == 50
     # Until the library's file is right (see MISSCALED in strongtie.py).
     assert fasteners["SDW22600-R50E"]["scale"] == pytest.approx(1 / 25.4)
-    assert run("avail", {"vendor": "simpson-strong-tie", "sku": "AKR135G"})["output"]["available"] is True
+
+
+@live
+def test_live_ottensten_quotes_a_product_of_the_library(monkeypatch, tmp_path):
+    monkeypatch.setenv("PARTCAD_OTTENSTEN_CACHE", str(tmp_path / "shop"))
+    store = run("__main__")
+    shop = store["Shop"]({})
+    offers = [offer for offer in shop.offers() if offer.buyable()]
+    assert offers, "ottensten.lv sells nothing of Simpson Strong-Tie's now"
+    # One the library knows, in stock: ABR9020 and the like.
+    code = next(offer.code for offer in offers if offer.code.upper().startswith(("ABR", "AB", "AKR", "CNA")))
+    assert run("avail", {"vendor": "simpson-strong-tie", "sku": code})["output"]["available"] is True
+    output = run("quote", {"cart": skus((code, 1))})["output"]
+    assert output["price"] > 0 and output["currency"] == "EUR"
+    assert output["cartId"].startswith("https://ottensten.lv/cart/")
