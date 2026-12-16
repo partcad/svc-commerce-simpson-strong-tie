@@ -232,11 +232,11 @@ OTTENSTEN_LT = [
 
 @pytest.fixture(autouse=True)
 def script_dir(monkeypatch, tmp_path):
-    """The script, run from a directory of its own: with a refused.json the test writes, not the package's."""
+    """The script, run from a directory of its own: with a models.json the test writes, not the package's."""
     folder = tmp_path / "package"
     folder.mkdir()
     shutil.copy(PACKAGE / "strongtie.py", folder / "strongtie.py")
-    (folder / "refused.json").write_text(json.dumps({"refused": {}}), encoding="utf-8")
+    (folder / "models.json").write_text(json.dumps({"refused": {}, "assemblies": {}}), encoding="utf-8")
     monkeypatch.setattr(sys.modules[__name__], "SCRIPT", folder / "strongtie.py")
     return folder
 
@@ -482,8 +482,9 @@ def test_search(library):
     assert found["AKR95G"]["vendor"] == "simpson-strong-tie"
 
 
-def refuse(script_dir, refused):
-    (script_dir / "refused.json").write_text(json.dumps({"refused": refused}), encoding="utf-8")
+def refuse(script_dir, refused, assemblies=None):
+    models = {"refused": refused, "assemblies": assemblies or {}}
+    (script_dir / "models.json").write_text(json.dumps(models), encoding="utf-8")
 
 
 def test_a_product_whose_model_is_no_part_is_left_out_and_said_why(library, script_dir):
@@ -502,25 +503,60 @@ def test_a_product_whose_model_is_no_part_is_left_out_and_said_why(library, scri
         pm.refusal()["message"]
     )
     assert ask("objects/part/AKR135LG") is None
-    assert "it has faces that belong to no solid (see refused.json in" in pm.refusal()["message"]
+    assert "it has faces that belong to no solid (see models.json in" in pm.refusal()["message"]
     # Refused from the list alone: the library is not asked.
     assert len(library.requested) == asked
 
 
 def test_a_list_that_cannot_be_read_leaves_nothing_out_and_says_so(library, script_dir, capsys):
-    (script_dir / "refused.json").write_text("{", encoding="utf-8")
+    (script_dir / "models.json").write_text("{", encoding="utf-8")
     assert "AKR95G" in ask("objects/part", "connectors")
-    assert "refused.json cannot be read, and nothing is left out" in capsys.readouterr().err
-    (script_dir / "refused.json").unlink()
+    assert "models.json cannot be read, and nothing is left out" in capsys.readouterr().err
+    (script_dir / "models.json").unlink()
     assert "AKR95G" in ask("objects/part", "connectors")
 
 
-def test_the_package_s_list_says_why_each_product_is_refused():
-    listed = json.loads((PACKAGE / "refused.json").read_text(encoding="utf-8"))
+def test_the_package_s_lists_say_what_was_found_of_each_product():
+    listed = json.loads((PACKAGE / "models.json").read_text(encoding="utf-8"))
     assert "tools/check_parts.py" in listed["about"]
     for code, entry in listed["refused"].items():
         assert entry["reason"] and re.fullmatch(r"\d{4}-\d\d-\d\d", entry["checked"])
         assert entry["part"] == "//pub/svc/commerce/simpson-strong-tie/europe:" + code
+    for code, entry in (listed.get("assemblies") or {}).items():
+        assert code not in listed["refused"] and entry["components"] > 1
+        assert re.fullmatch(r"\d{4}-\d\d-\d\d", entry["checked"])
+        assert entry["part"] == "//pub/svc/commerce/simpson-strong-tie/europe:" + code
+
+
+def test_a_product_whose_model_is_several_bodies_is_an_assembly(library, script_dir):
+    entry = {"checked": "2026-12-16", "components": 3, "part": "//pub/svc/commerce/simpson-strong-tie/europe:AKR95G"}
+    refuse(script_dir, {}, {"AKR95G": entry})
+    assert ask("meta")["objectKinds"] == ["part", "assembly"]
+    assert list(ask("objects/part", "connectors")) == ["AKR135G", "AKR135LG", "BSNN100/140"]
+    (akr,) = ask("objects/assembly", "connectors").values()
+    assert akr["type"] == "ifc" and akr["bodies"] == "parts" and "parameters" not in akr
+    assert akr["vendor"] == "simpson-strong-tie" and akr["sku"] == "AKR95G"
+    assert akr["path"].startswith("AKR95G/") and akr["path"].endswith(".ifc")
+    assert (
+        akr["desc"]
+        == "Simpson Strong-Tie AKR95G: its 3D model, c-akr95g-3d-cad-mult-prod.ifc, as an assembly of 3 parts."
+    )
+    assert list(ask("search/assembly?q=AKR&limit=10")) == ["AKR95G"]
+    assert list(ask("search/part?q=AKR&limit=10")) == ["AKR135G", "AKR135LG"]
+
+
+def test_an_assembly_is_named_as_one(library, script_dir):
+    refuse(script_dir, {}, {"AKR95G": {"checked": "2026-12-16", "components": 3}})
+    named = ask("objects/assembly/akr95g")
+    assert named["type"] == "ifc" and named["bodies"] == "parts" and named["sku"] == "AKR95G"
+    assert base64.b64decode(ask("files/" + named["path"])).startswith(b"ISO-10303-21;")
+    assert ask("objects/part/AKR95G") is None
+    assert "Simpson Strong-Tie AKR95G is an assembly - its model is several bodies" in pm.refusal()["message"]
+    assert ask("objects/assembly/AKR135G") is None
+    assert "Simpson Strong-Tie AKR135G is no assembly" in pm.refusal()["message"]
+    # A catalogue with no assemblies says it holds parts.
+    refuse(script_dir, {})
+    assert ask("meta")["objectKinds"] == ["part"]
 
 
 def test_the_code_asked_for_comes_first(library):

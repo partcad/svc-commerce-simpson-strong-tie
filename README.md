@@ -186,18 +186,21 @@ parameters:
 They are Simpson Strong-Tie's, as its sites have them, and four things
 about them are worth knowing:
 
-* **Some are not a part, and are left out.** A model that is two solids or
-  more - a column base drawn with its bolts, a bracket with its plate - or
-  holds faces that belong to no solid is not what PartCAD takes as a part,
-  so the product is in no listing and no search, and naming it is refused
-  with the reason. Which, and why, is `refused.json` for the European range
-  and the `refused` object of `catalogs/us.json` for the American one, each
-  entry with the day it was found and the part that was built. They are found
-  by building the products with PartCAD, by //pub/svc/commerce/sap's
-  `tools/check_parts.py`, never guessed; a product refused is not served, so to
-  check one again take it out of the list first, and take it out for good once
-  Simpson Strong-Tie's model is one solid.
-
+* **Some are not a part, and are left out; some are assemblies.** A model
+  whose faces close around no solid is not what PartCAD takes as a part, so
+  the product is in no listing and no search, and naming it is refused with
+  the reason. A model of several bodies - a hanger and the bolts through it -
+  is an **assembly** where each body is one solid: its file read as an `ifc`
+  (or `step`) assembly with `bodies: parts`, a part per body, bought as one
+  product by its code; it is listed, found and named as an assembly. Which,
+  and why, is `models.json` for the European range and the `refused` and
+  `assemblies` objects of `catalogs/us.json` for the American one, each entry
+  with the day it was found and the part that was built. They are found by
+  building the products with PartCAD, by //pub/svc/commerce/sap's
+  `tools/check_parts.py`, never guessed; a product in either list is not
+  served as a part, so to check one again take it out of its list first.
+  Reading a model's bodies as parts needs a PartCAD that knows `bodies`
+  (partcad/partcad#1070).
 * **Fifty-eight of the European library's IFC files are 25.4 times too
   large.** They are the files Trimble's `TrimBimToIFC` wrote on 2024-06-14
   (the SDW, SWD, CSA, TTF, TTFA, TTUFS, DSIX, DSPIX and SSF screws), and one

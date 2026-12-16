@@ -37,14 +37,17 @@ global 'output'.
   which that link opens, and 'order' places nothing.
 
 **A product whose model PartCAD would not take as a part is left out**: one
-whose model is two solids, or faces that bound no solid - whatever PartCAD's
-own judgement of a part finds, or more than the one solid a part is. Which,
-and why, is ``refused.json`` beside this script (``{"refused": {"<code>":
-{"reason": ..., "checked": ..., "part": ...}}}``); such a product is in no
-listing and no search, and naming it is refused with that reason. The list is
-added to by //pub/svc/commerce/sap's ``tools/check_parts.py``, which builds
-products with PartCAD and judges them; take a product out once its model is
-right.
+whose model is faces that bound no solid - whatever PartCAD's own judgement
+of a part finds. **One whose model is several bodies is an assembly**, where
+each body is one solid: its IFC file read as an 'ifc' assembly with ``bodies:
+parts``, a part per body, bought as one product by its code. Which, and why,
+is ``models.json`` beside this script: its ``refused`` (``{"<code>":
+{"reason": ..., "checked": ..., "part": ...}}``), in no listing and no search
+and refused with that reason when it is named, and its ``assemblies``
+(``{"<code>": {"checked": ..., "part": ..., "components": <parts>}}``), listed,
+found and named as assemblies. Both are added to by //pub/svc/commerce/sap's
+``tools/check_parts.py``, which builds products with PartCAD and judges them;
+take a product out once its model is right.
 
 What a part is drawn from is PartCAD's 'plugin_models' toolkit's to decide, as
 for every model site: a product's best file - IFC before a mesh, the model as
@@ -76,7 +79,9 @@ import plugin_models as pm
 #     files corrected for their 25.4.
 # v4: the products refused.json names are left out; a code of several words, or
 #     with a point in it, is found by naming it.
-CACHE_VERSION = 4
+# v5: models.json, for refused.json: and the products it says are assemblies
+#     are served as assemblies.
+CACHE_VERSION = 5
 
 PACKAGE = "//pub/svc/commerce/simpson-strong-tie"
 STORE = "ottensten"
@@ -188,27 +193,35 @@ MISSCALED_FACTOR = 25.4
 # The export every one of them came from, as an IFC file's header names it.
 SUSPECT_EXPORT = re.compile(rb"FILE_NAME\s*\([^;]*'2024-06-14T[^;]*'TrimBimToIFC")
 
-# The products PartCAD would not take as a part, and why: refused.json, beside
+# What was found of the products' models by building them: models.json, beside
 # this script (see the module's docstring).
 HERE = os.path.dirname(os.path.abspath(globals().get("__file__") or "."))
-REFUSED_FILE = "refused.json"
+MODELS_FILE = "models.json"
 
 
-def read_refused(path=None):
-    """{product code: why its model is not a part}; {} where the list cannot be read, which is said."""
-    path = path or os.path.join(HERE, REFUSED_FILE)
+def read_models(path=None):
+    """(refused, assemblies) of models.json: {code: why its model is not a part}, {code: what it is as an assembly}.
+
+    Both empty where the file cannot be read, which is said.
+    """
+    path = path or os.path.join(HERE, MODELS_FILE)
     try:
         with open(path, "r", encoding="utf-8") as f:
-            entries = (json.load(f) or {}).get("refused") or {}
+            models = json.load(f) or {}
+        refused, assemblies = models.get("refused") or {}, models.get("assemblies") or {}
     except FileNotFoundError:
-        return {}
+        return {}, {}
     except (OSError, ValueError, AttributeError) as e:
         pm.warn("strongtie: %s cannot be read, and nothing is left out: %s" % (path, e))
-        return {}
-    return {
+        return {}, {}
+    refused = {
         str(code): str((entry.get("reason") if isinstance(entry, dict) else entry) or "PartCAD does not take it")
-        for code, entry in entries.items()
+        for code, entry in refused.items()
     }
+    assemblies = {
+        str(code): entry if isinstance(entry, dict) else {} for code, entry in assemblies.items() if code not in refused
+    }
+    return refused, assemblies
 
 
 # A product code that says how many come with it: '-R50E' is a box of fifty
@@ -326,10 +339,38 @@ class Catalogue(pm.Site):
         return fmt, source
 
     def refused(self):
-        """{product code: why its model is not a part}: refused.json, read once."""
-        if getattr(self, "_refused", None) is None:
-            self._refused = read_refused()
-        return self._refused
+        """{product code: why its model is not a part}: models.json's 'refused', read once."""
+        if getattr(self, "_models", None) is None:
+            self._models = read_models()
+        return self._models[0]
+
+    def assemblies(self):
+        """{product code: what it is as an assembly}: models.json's 'assemblies', read once."""
+        self.refused()
+        return self._models[1]
+
+    # The part types whose file the assembly type of the same name reads as an
+    # assembly, a part per body; and what of a part's declaration an
+    # assembly's has too.
+    ASSEMBLY_TYPES = ("ifc", "step")
+    ASSEMBLY_KEYS = ("type", "path", "url", "vendor", "sku", "count_per_sku")
+
+    def assembly_config(self, model, file):
+        """The declaration of the assembly a product is, from its model's 'file'; None where no assembly reads it."""
+        config = self.part_config(model, file)
+        # A file drawn at another scale is read by no assembly as it should be.
+        if config.get("type") not in self.ASSEMBLY_TYPES or "scale" in config:
+            return None
+        assembly = {key: config[key] for key in self.ASSEMBLY_KEYS if key in config}
+        assembly["bodies"] = "parts"
+        components = self.assemblies().get(model.id, {}).get("components")
+        assembly["desc"] = "%s %s: its 3D model, %s, as an assembly%s." % (
+            self.TITLE,
+            model.id,
+            file.name,
+            " of %d parts" % components if components else "",
+        )
+        return assembly
 
     def refusal(self, code):
         """Why the product 'code' names is left out, or None for one that is not."""
@@ -337,17 +378,33 @@ class Catalogue(pm.Site):
         return refused.get(code) or next((why for c, why in refused.items() if c.casefold() == code.casefold()), None)
 
     def chosen(self, models):
-        """{product code: part config}, a part per model with a file the preferences choose, in order."""
-        parts = {}
-        refused = self.refused()
+        """{product code: config}, a part (or an assembly, as asked) per model with a file the preferences choose."""
+        found = {}
+        refused, assemblies = self.refused(), self.assemblies()
+        assembling = getattr(self, "_kind", "part") == "assembly"
         for model in models:
-            if not self.valid_id(model.id) or model.id in refused:
+            if not self.valid_id(model.id) or model.id in refused or (model.id in assemblies) != assembling:
                 continue
             try:
-                parts[model.id] = self.part_config(model, self.choose(model))
+                config = (self.assembly_config if assembling else self.part_config)(model, self.choose(model))
             except pm.SiteError:
                 continue
-        return parts
+            if config is not None:
+                found[model.id] = config
+        return found
+
+    def resolve_assembly(self, name, parameters):
+        """The declaration of the assembly 'name' is; NotFound for a product that is no assembly."""
+        code = next((c for c in self.assemblies() if c.casefold() == (name or "").strip().casefold()), None)
+        if parameters:
+            raise pm.SiteError("strongtie: an assembly of the catalogue takes no parameters, not %s" % parameters)
+        if code is None:
+            raise pm.NotFound("strongtie: Simpson Strong-Tie %s is no assembly" % name)
+        model = self.model(code)
+        config = self.assembly_config(model, self.choose(model))
+        if config is None:
+            raise pm.NotFound("strongtie: no file of Simpson Strong-Tie %s is read as an assembly" % name)
+        return config
 
     @staticmethod
     def ranked(found, text, limit):
@@ -372,10 +429,11 @@ class Catalogue(pm.Site):
         raise pm.NotFound("strongtie: the %s range has no product line '%s'" % (self.RANGE, subfolder))
 
     def meta_of(self, line):
+        kinds = ["part", "assembly"] if self.assemblies() else ["part"]
         meta = {
             "manufacturable": False,
-            "objectKinds": ["part"],
-            "searchKinds": ["part"],
+            "objectKinds": kinds,
+            "searchKinds": kinds,
             # A search here answers for every package below: it is one search
             # of the site, which a product line only narrows.
             "searchScope": "tree",
@@ -403,24 +461,36 @@ class Catalogue(pm.Site):
             query = pm.query_of(key)
         line = self.line_at(subfolder)
         what = query["what"]
+        kind = query.get("kind")
+        # What a listing or a search answers: parts, or the products that are
+        # assemblies (see 'chosen').
+        self._kind = kind
         if what == "meta":
             return self.meta_of(line)
         if what == "deps":
             return [slug for slug, _, _ in self.LINES] if line is None else []
         if what == "search":
-            if query.get("kind") != "part" or not (query.get("text") or "").strip():
+            if kind not in ("part", "assembly") or not (query.get("text") or "").strip():
                 return {}
             return self.find_in(query["text"].strip(), min(query.get("limit") or pm.DEFAULT_LIMIT, pm.MAX_LIMIT), line)
         if what == "objects":
-            if query.get("kind") != "part" or line is None:
+            if kind not in ("part", "assembly") or line is None:
                 # The root lists nothing - a range is thousands of products -
                 # but names any product code.
                 return {}
             return self.listing(line)
         if what == "object":
-            if query.get("kind") != "part":
+            name, parameters = str(query.get("name") or ""), dict(query.get("parameters") or {})
+            if kind == "assembly":
+                return self.resolve_assembly(name, parameters)
+            if kind != "part":
                 return None
-            return self.resolve(str(query.get("name") or ""), dict(query.get("parameters") or {}))
+            if any(code.casefold() == name.strip().casefold() for code in self.assemblies()):
+                raise pm.NotFound(
+                    "strongtie: Simpson Strong-Tie %s is an assembly - its model is several bodies, each one solid:"
+                    " name it as one" % name
+                )
+            return self.resolve(name, parameters)
         if what == "file":
             return self.file(query.get("path") or "")
         return None
@@ -558,7 +628,7 @@ class Europe(Catalogue):
         if why is not None:
             raise pm.NotFound(
                 "strongtie: Simpson Strong-Tie %s is left out of the catalogue: %s (see %s in %s)"
-                % (model_id, why, REFUSED_FILE, HOMEPAGE)
+                % (model_id, why, MODELS_FILE, HOMEPAGE)
             )
         code, documents = self.product_documents(model_id)
         if code is None:
