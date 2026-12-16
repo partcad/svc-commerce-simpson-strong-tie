@@ -226,6 +226,8 @@ def library(monkeypatch, tmp_path):
 def run(api, request=None):
     request = dict(request or {}, api=api)
     request.setdefault("partcad_version", "0.10.98")
+    # A user in Latvia, whom the European range is for, unless a test says otherwise.
+    request.setdefault("userInfo", {"country": "LV", "currency": "EUR"})
     return runpy.run_path(str(SCRIPT), init_globals={"request": request}, run_name=api)
 
 
@@ -468,6 +470,36 @@ def test_a_partcad_that_sends_the_key_alone(library):
     assert old("connectors/meta")["url"].endswith("/product-lines/connectors")
     assert old("objects/part/AKR135G")["sku"] == "AKR135G"
     assert list(old("search/part?q=AKR&limit=1")) == ["AKR135G"]
+
+
+# --- whom the European range is for --------------------------------------------
+
+
+@pytest.mark.parametrize("country", ["LV", "DE", "EL", "GB", "UK", "lt"])
+def test_the_european_range_is_for_the_european_union_and_the_united_kingdom(library, country):
+    found = run("get", {"key": "objects/part/AKR135G", "userInfo": {"country": country}})["output"]["result"]
+    assert found["sku"] == "AKR135G"
+
+
+@pytest.mark.parametrize("country", ["US", "JP", "NO", "CH", ""])
+def test_anybody_else_is_served_nothing_and_told_why(library, country):
+    def get(key, subfolder=""):
+        query = pm.query_of(key)
+        query["subfolder"] = subfolder
+        scoped = "%s/%s" % (subfolder, key) if subfolder else key
+        return run("get", {"key": scoped, "query": query, "userInfo": {"country": country}})
+
+    meta = get("meta")["output"]["result"]
+    assert meta["objectKinds"] == [] and meta["manufacturable"] is False
+    assert "European Union and the United Kingdom" in meta["desc"]
+    assert ("'%s'" % country if country else "set 'country' in ~/.partcad/config.yaml") in meta["desc"]
+    assert get("deps")["output"]["result"] == []
+    assert get("objects/part", "connectors")["output"]["result"] == {}
+    assert get("search/part?q=AKR")["output"]["result"] == {}
+    assert get("objects/part/AKR135G")["output"]["result"] is None
+    assert "European Union" in pm.refusal()["message"]
+    # Nothing was asked of strongtie.lv.
+    assert not [url for url in library.requested if "strongtie" in url]
 
 
 # --- the store ------------------------------------------------------------------

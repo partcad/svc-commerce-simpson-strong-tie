@@ -30,7 +30,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install pytest
+      # PyYAML for the tests that read partcad.yaml, as sap_commerce.py does to build its index.
+      - run: pip install pytest pyyaml
       - name: pytest
         env:
           PARTCAD_WRAPPERS: ${{ github.workspace }}/partcad/src/partcad/wrappers

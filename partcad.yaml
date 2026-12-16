@@ -1,24 +1,27 @@
-# PartCAD package: Simpson Strong-Tie, as a catalogue of its products and as a
+# PartCAD package: Simpson Strong-Tie, as catalogues of its products and as a
 # store to buy them from.
 #
 # Published as //pub/svc/commerce/simpson-strong-tie, with the other stores.
-# Its external dependency 'products' is the catalogue
-# (//pub/svc/commerce/simpson-strong-tie/products), served by the plugin
-# 'strongtie_repo' from Simpson Strong-Tie's BIM and CAD library at
-# strongtie.lv: a part per product code, built from the product's own IFC
-# model, and bought by that code. Its child packages are the product lines
-# strongtie.lv lists. The provider 'ottensten' is the store: Ottensten, an
-# online store that sells Simpson Strong-Tie in Latvia and Lithuania (Simpson
-# Strong-Tie sells only through stores, and strongtie.lv has no shop). One
-# script, strongtie.py, is both. See the README.
+# Its external dependencies are the catalogues, one per range, each served to
+# the users of its countries: 'europe' (the plugin 'strongtie_repo', from the
+# BIM and CAD library at strongtie.lv, for the European Union and the United
+# Kingdom) and 'us' (the plugin 'strongtie_us', from strongtie.com, for the
+# United States). 'strongtie_us' is an enrich of 'sap_commerce', a catalogue
+# served by SAP Commerce's OCC API with every site-specific thing a parameter,
+# and its category tree is kept in us.json. The provider 'ottensten' is the
+# store of the European range: Ottensten, an online store in Latvia and
+# Lithuania. strongtie.py is 'strongtie_repo' and 'ottensten'; sap_commerce.py
+# is 'sap_commerce'. See the README.
 name: //pub/svc/commerce/simpson-strong-tie
 
 desc: |
-  Simpson Strong-Tie: its connectors, fasteners and anchors as PartCAD parts,
-  from its BIM and CAD library at strongtie.lv - a part per product code, built
-  from the product's own 3D model (IFC) - and a store that buys them online at
-  Ottensten, in Latvia (ottensten.lv) or Lithuania (ottensten.lt).
-url: https://www.strongtie.lv/en-LV/
+  Simpson Strong-Tie: its connectors, fasteners and anchors as PartCAD parts -
+  a part per product code, built from the product's own 3D model (IFC) - from
+  strongtie.lv for users in the European Union and the United Kingdom
+  (europe), and from strongtie.com for users in the United States (us); and a
+  store that buys the European range online at Ottensten, in Latvia
+  (ottensten.lv) or Lithuania (ottensten.lt).
+url: https://www.strongtie.com/
 
 # The first PartCAD that reads IFC files ('type: ifc', built in) and whose
 # model-site toolkit, 'plugin_models', serves them.
@@ -30,35 +33,42 @@ manufacturable: false
 
 docs:
   intro: |
-    `products` is Simpson Strong-Tie's BIM and CAD library at strongtie.lv: a
-    part per product code (`AKR135G`), built from the product's own IFC model,
-    with `vendor: simpson-strong-tie` and the code as its `sku`. Its children
-    are the product lines strongtie.lv lists - `anchors-fixings`,
-    `clt-connection`, `connectors`, `connectors-for-roof-trusses`,
-    `fasteners`, `outdoor-architecture`, `timber-frame-structure` - each
-    listing its products with a 3D model; any code can be named anywhere in
-    the tree, and every package searches. `AKR135G;source=preview` is a
-    product's simplified model, without its fastener holes, and
-    `AKR135G;format=stl` another of its files.
+    Two catalogues, one per range of Simpson Strong-Tie's, each served to
+    the users of its countries (the `country` PartCAD knows) and empty to
+    anybody else: a part per product code, built from the product's own IFC
+    model, with `vendor: simpson-strong-tie` and the code as its `sku`.
 
-    The store `ottensten` buys them at Ottensten (ottensten.lv, or
-    ottensten.lt in Lithuania): its prices of whole packs, in euros before
+    `europe`, for the European Union and the United Kingdom, is the BIM and
+    CAD library at strongtie.lv (`AKR135G`). Its children are the product
+    lines strongtie.lv lists - `anchors-fixings`, `clt-connection`,
+    `connectors`, `connectors-for-roof-trusses`, `fasteners`,
+    `outdoor-architecture`, `timber-frame-structure`. `AKR135G;source=preview`
+    is a product's simplified model, `AKR135G;format=stl` another of its
+    files. Fifty-eight of its IFC files are 25.4 times too large, and are
+    drawn at 1/25.4.
+
+    `us`, for the United States, is strongtie.com's 3D models (`LUS26`), by
+    the category strongtie.com files each product under, each product in one
+    category only; the tree is kept in the package, so listing and searching
+    ask strongtie.com nothing. It is served by `sap_commerce`, a catalogue of
+    any site built on SAP Commerce, which `strongtie_us` enriches.
+
+    The store `ottensten` buys the European range at Ottensten (ottensten.lv,
+    or ottensten.lt in Lithuania): its prices of whole packs, in euros before
     tax and delivery, and a cart ID that is the link to its checkout, filled
     with them. `pc supply order` places nothing and answers with that link.
-
-    The SDW screws' IFC files are 25.4 times too large, and are drawn at
-    1/25.4. See the README for all of it.
+    See the README for all of it.
 
   usage: |
     ```shell
-    pc list packages //pub/svc/commerce/simpson-strong-tie/products
-    pc list parts //pub/svc/commerce/simpson-strong-tie/products/connectors
-    pc search parts -P //pub/svc/commerce/simpson-strong-tie/products -k AKR135
-    pc info //pub/svc/commerce/simpson-strong-tie/products:AKR135G
-    pc ide view //pub/svc/commerce/simpson-strong-tie/products:AKR135G
-    pc ide view "//pub/svc/commerce/simpson-strong-tie/products:AKR135G;source=preview"
-    pc supply quote //pub/svc/commerce/simpson-strong-tie/products:ABR9020#10 //pub/svc/commerce/simpson-strong-tie/products:CNA4.0X40#300
-    pc supply order -p //pub/svc/commerce/simpson-strong-tie:ottensten <the quote's cart ID>
+    pc list packages //pub/svc/commerce/simpson-strong-tie/europe
+    pc list parts //pub/svc/commerce/simpson-strong-tie/europe/connectors
+    pc search parts -P //pub/svc/commerce/simpson-strong-tie/europe -k AKR135
+    pc info //pub/svc/commerce/simpson-strong-tie/europe:AKR135G
+    pc supply quote //pub/svc/commerce/simpson-strong-tie/europe:ABR9020#10
+    pc list packages //pub/svc/commerce/simpson-strong-tie/us
+    pc search parts -P //pub/svc/commerce/simpson-strong-tie/us -k "joist hanger 2x6"
+    pc info //pub/svc/commerce/simpson-strong-tie/us:LUS26
     ```
 
 dependencies:
@@ -68,16 +78,31 @@ dependencies:
     onlyInRoot: true
     type: git
     url: https://github.com/partcad/partcad-index.git
-  # The catalogue. Its children, the product lines, are reported by the
-  # plugin's 'deps', so this one dependency is the whole tree.
-  products:
+  # The catalogues, one per range: Simpson Strong-Tie's products differ from
+  # one side of the Atlantic to the other. Each is served to the users of its
+  # countries, by the country PartCAD tells every plugin, and is empty to
+  # anybody else. Their children, the categories, are reported by the plugins'
+  # 'deps', so each of these dependencies is a whole tree.
+  europe:
     type: external
     plugin: :strongtie_repo
-    desc: Simpson Strong-Tie's products by product line, each built from its own IFC model.
+    desc: >-
+      Simpson Strong-Tie's European range, for users in the European Union and
+      the United Kingdom: its BIM and CAD library at strongtie.lv, by product
+      line, a part per product code built from its own IFC model.
+  us:
+    type: external
+    plugin: :strongtie_us
+    desc: >-
+      Simpson Strong-Tie's American range, for users in the United States: the
+      3D models of strongtie.com, by the category strongtie.com files each
+      product under, a part per product code built from its own IFC model.
 
-# The store supplies its own products: a part of this package is looked for at
-# the providers this package lists. The product lines list the same provider
-# in their metadata (see strongtie.py), so every product finds it.
+# The store supplies the European range: a part of this package is looked for
+# at the providers this package lists, and the European product lines list
+# the same provider in their metadata (see strongtie.py). The American range's
+# categories list Home Depot's and Lowe's stores instead ('suppliers' of
+# 'strongtie_us').
 suppliers:
   ottensten:
 
@@ -104,7 +129,10 @@ repositories:
   strongtie_repo:
     type: basic
     path: strongtie.py
-    desc: Serves Simpson Strong-Tie's BIM and CAD library at strongtie.lv, by product line, as a part per product code.
+    desc: >-
+      Serves Simpson Strong-Tie's BIM and CAD library at strongtie.lv, by
+      product line, as a part per product code - to users in the European
+      Union and the United Kingdom.
     parameters:
       formats:
         type: string
@@ -121,5 +149,151 @@ repositories:
           Which of a product's models: 'original' (as drawn), 'preview'
           (simplified, without its fastener holes) or 'auto' (as drawn where
           there is one, else simplified).
+
+  # A catalogue served by SAP Commerce's OCC API, which is what strongtie.com
+  # is built from and what many manufacturers' sites are: declared with no
+  # site, to be enriched by each catalogue that is served this way - as
+  # 'strongtie_us' is, below. See sap_commerce.py.
+  sap_commerce:
+    type: basic
+    path: sap_commerce.py
+    desc: A catalogue served by SAP Commerce (OCC), as a part per product code with a 3D model; enrich it with a site.
+    parameters:
+      api:
+        type: string
+        default: ""
+        desc: "The OCC API of the base site: https://<host>/occ/v2/<base site>."
+      name:
+        type: string
+        default: sap-commerce
+        desc: "A short name for the catalogue: its cache directory, its User-Agent, its messages."
+      title:
+        type: string
+        default: ""
+        desc: Whose catalogue it is, as a part's description says.
+      storefront:
+        type: string
+        default: ""
+        desc: "The site whose pages the products are on: a product's page is this and its OCC 'url'."
+      vendor:
+        type: string
+        default: ""
+        desc: The vendor a part is bought from by its product code ('vendor', 'sku'); empty for none.
+      packPattern:
+        type: string
+        default: ""
+        desc: A regular expression whose first group is how many come in one of a product code.
+      countries:
+        type: string
+        default: ""
+        desc: The users' countries the catalogue is for, separated by spaces; empty for everybody.
+      suppliers:
+        type: string
+        default: ""
+        desc: The providers every product is quoted at, separated by spaces.
+      catalog:
+        type: string
+        default: ""
+        desc: "The product catalog and its version, '<catalog>/<version>', that the category tree is read from."
+      index:
+        type: string
+        default: ""
+        desc: >-
+          The file in the package that keeps the category tree, each product
+          in one category: 'python3 sap_commerce.py index partcad.yaml
+          <repository>' writes it. Without one the catalogue lists nothing.
+      modelSearch:
+        type: string
+        default: ""
+        desc: "The site's search of its 3D models: its URL, with {api} in it for the 'api'."
+      modelQuery:
+        type: string
+        default: ""
+        desc: "What the model search is asked, 'name:value' separated by spaces, with {query} and {page} in it."
+      modelPageSize:
+        type: int
+        default: 10
+        desc: How many results the model search answers a page with.
+      modelResults:
+        type: string
+        default: results
+        desc: Where in its answer the model search's results are, as a dotted path.
+      modelPages:
+        type: string
+        default: pagination.numberOfPages
+        desc: Where in its answer the model search says how many pages there are, as a dotted path.
+      modelName:
+        type: string
+        default: name
+        desc: The field of a result that names it.
+      modelCode:
+        type: string
+        default: "^(.+)$"
+        desc: A regular expression that reads the product code from that name, as its first group.
+      modelUrl:
+        type: string
+        default: url
+        desc: The field of a result that is its file's URL.
+      modelFormat:
+        type: string
+        default: ""
+        desc: The facet, and the field of a result, that is a file's format.
+      modelFormats:
+        type: string
+        default: ""
+        desc: "The formats PartCAD reads, as the model search calls them: 'ifc:IFC stl:STL'."
+      modelFilter:
+        type: string
+        default: ""
+        desc: "Facets that narrow the model search to 3D models, 'facet:value ...'; results are held to them."
+      modelScale:
+        type: string
+        default: ""
+        desc: "What files of a format are scaled by to be the product's size: 'stl:25.4' for inches."
+      formats:
+        type: string
+        default: ""
+        desc: The formats to draw a product in, best first; empty is every format the site has, best first.
+      source:
+        type: string
+        default: auto
+        enum: [auto, original, preview]
+        desc: Which of a product's models; a SAP Commerce site has no simplified ones, so 'auto' or 'original'.
+
+  # Simpson Strong-Tie's American range: strongtie.com's 3D models, which its
+  # drawing finder ('aggregatedSearch', ten drawings a page) answers, named
+  # '<product code> Multi View (3d)'. Its STL files are in inches, which an
+  # STL file cannot say; its SAT files say so in a way PartCAD has not been
+  # seen to take into account, and are left out. The category tree, each
+  # product in the category strongtie.com files it under, is us.json.
+  strongtie_us:
+    type: enrich
+    source: sap_commerce
+    desc: >-
+      Serves Simpson Strong-Tie's American range from strongtie.com, by
+      category, as a part per product code - to users in the United States.
+    with:
+      api: https://api-ordering.strongtie.com/occ/v2/sstpim
+      name: strongtie-us
+      title: Simpson Strong-Tie
+      storefront: https://www.strongtie.com
+      vendor: simpson-strong-tie
+      packPattern: "-R(\\d+)E?$"
+      countries: US
+      suppliers: //pub/svc/commerce/homedepot:homedepot //pub/svc/commerce/lowes:lowes
+      catalog: sstb2bProductCatalog/Online
+      index: us.json
+      modelSearch: "{api}/aggregatedSearch"
+      modelQuery: "v:{query} format:json page:{page} tab:drawing type:drawing"
+      modelPageSize: 10
+      modelResults: brResults.drawing.searchPageData.results
+      modelPages: brResults.drawing.searchPageData.pagination.numberOfPages
+      modelName: drawingName
+      modelCode: "^(.+?) Multi View \\(3d\\)$"
+      modelUrl: url
+      modelFormat: fileType
+      modelFormats: ifc:IFC stl:STL
+      modelFilter: drawingDimension:3D
+      modelScale: stl:25.4
 
 # The README is written by hand: there is more to say than 'docs' holds.
