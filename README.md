@@ -103,8 +103,11 @@ Its child packages are strongtie.com's own categories - `connectors`,
 `connectors/wood-construction-connectors/solid-sawn-lumber-connectors/face-mount-hangers-for-solid-sawn-lumber`
 - with **each product in one of them only**: the category strongtie.com
 files the product under, which is where its page is. The tree is kept in
-that package, as `catalogs/strongtie-us.json`: 161 categories and 3,620
-product codes, each with its model's files and what it is called. Listing a category, and searching
+this package, as `catalogs/us.json`: 161 categories and 3,620 product codes,
+each with its model's files and what it is called. The plugin runs in
+//pub/svc/commerce/sap, where a file of this package is not there to read, so
+`strongtie_us` names the tree by the URL GitHub serves it at, on `main`, and
+the plugin fetches it and keeps it for a day. Listing a category, and searching
 (by code, or by the words of what a product is called), therefore asks
 strongtie.com for nothing; naming a product asks its drawing finder for the
 product's files, so that they are always strongtie.com's own. A product
@@ -227,21 +230,33 @@ never asks for the cart: its link is for the user to open.
 ## Development
 
 `strongtie.py` is the European range and the store; the American range is
-`strongtie_us`, whose plugin and tree are //pub/svc/commerce/sap's, and are
-tested there. The tests run the script the way PartCAD does, against a
-library made up in the shape strongtie.lv answers in and a storefront made up
-in Shopify's, and ask neither site for anything. They need PartCAD's `plugin_models`, which they find in an
-installed `partcad`, in `$PARTCAD_WRAPPERS`, or in a PartCAD checkout beside
-this one:
+`strongtie_us`, an enrich of //pub/svc/commerce/sap's `sap_commerce.py`, and
+its tree is `catalogs/us.json`. The tests run the scripts the way PartCAD
+does, against a library made up in the shape strongtie.lv answers in, a site
+made up in the shape strongtie.com's OCC API answers in and a storefront made
+up in Shopify's, and ask none of them for anything. They need PartCAD's
+`plugin_models`, which they find in an installed `partcad`, in
+`$PARTCAD_WRAPPERS`, or in a PartCAD checkout beside this one; and the
+American range's need `sap_commerce.py`, which they find at `$SAP_COMMERCE` or
+in a checkout of `svc-commerce-sap` beside this one:
 
 ```shell
-$ pip install pytest
+$ pip install pytest pyyaml
 $ python -m pytest tests
-$ STRONGTIE_LIVE=1 python -m pytest tests   # and against strongtie.lv and ottensten.lv
+$ STRONGTIE_LIVE=1 python -m pytest tests   # and against strongtie.lv, strongtie.com and ottensten.lv
+```
+
+The American range's tree is written again, when strongtie.com's range
+changes, by the plugin itself, from strongtie.com's category tree and every 3D
+model its drawing finder has - a few thousand requests, once:
+
+```shell
+$ python3 ../svc-commerce-sap/sap_commerce.py index partcad.yaml strongtie_us catalogs/us.json
 ```
 
 ## License
 
 Apache License 2.0; see [LICENSE](LICENSE). The models and the prices are Simpson
-Strong-Tie's and Ottensten's: nothing of theirs is in this repository, and the
-plugins fetch them when they are asked for.
+Strong-Tie's and Ottensten's: nothing of theirs is in this repository but the
+names of strongtie.com's products and their files, in `catalogs/us.json`, and
+the plugins fetch the rest when they are asked for.

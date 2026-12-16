@@ -27,12 +27,24 @@ jobs:
           ref: devel
           path: partcad
           sparse-checkout: src/partcad/wrappers
+      # The plugin the American range enriches, //pub/svc/commerce/sap's sap_commerce.py.
+      - uses: actions/checkout@v4
+        with:
+          repository: partcad/svc-commerce-sap
+          ref: main
+          path: svc-commerce-sap
+          sparse-checkout: |
+            sap_commerce.py
+            partcad.yaml
+          sparse-checkout-cone-mode: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install pytest
+      # PyYAML for the tests that read partcad.yaml.
+      - run: pip install pytest pyyaml
       - name: pytest
         env:
           PARTCAD_WRAPPERS: ${{ github.workspace }}/partcad/src/partcad/wrappers
+          SAP_COMMERCE: ${{ github.workspace }}/svc-commerce-sap/sap_commerce.py
           STRONGTIE_LIVE: ${{ github.event_name == 'schedule' && '1' || '' }}
         run: python -m pytest tests -p no:cacheprovider

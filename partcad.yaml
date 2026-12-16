@@ -8,10 +8,10 @@
 # Kingdom) and 'us' (the plugin 'strongtie_us', from strongtie.com, for the
 # United States). 'strongtie_us' is an enrich of //pub/svc/commerce/sap's
 # 'sap_commerce', a catalogue served by SAP Commerce's OCC API with every
-# site-specific thing a parameter, which keeps its category tree. The provider
-# 'ottensten' is the store of the European range: Ottensten, an online store in
-# Latvia and Lithuania. strongtie.py is 'strongtie_europe' and 'ottensten'. See
-# the README.
+# site-specific thing a parameter; its category tree is catalogs/us.json. The
+# provider 'ottensten' is the store of the European range: Ottensten, an online
+# store in Latvia and Lithuania. strongtie.py is 'strongtie_europe' and
+# 'ottensten'. See the README.
 name: //pub/svc/commerce/simpson-strong-tie
 
 desc: |
@@ -159,8 +159,9 @@ repositories:
   # (3d)'. Its STL files are in inches, which an STL file cannot say; its SAT
   # files say so in a way PartCAD has not been seen to take into account, and
   # are left out. The category tree, each product in the category
-  # strongtie.com files it under, is kept in that package, as
-  # catalogs/strongtie-us.json.
+  # strongtie.com files it under, is catalogs/us.json here, which the plugin
+  # reads at the URL GitHub serves it at: it runs in //pub/svc/commerce/sap,
+  # where a file of this package is not there to read.
   strongtie_us:
     type: enrich
     source: //pub/svc/commerce/sap:sap_commerce
@@ -177,7 +178,7 @@ repositories:
       countries: US
       suppliers: //pub/svc/commerce/homedepot:homedepot //pub/svc/commerce/lowes:lowes
       catalog: sstb2bProductCatalog/Online
-      index: catalogs/strongtie-us.json
+      index: https://raw.githubusercontent.com/partcad/svc-commerce-simpson-strong-tie/main/catalogs/us.json
       modelSearch: "{api}/aggregatedSearch"
       modelQuery: "v:{query} format:json page:{page} tab:drawing type:drawing"
       modelPageSize: 10
