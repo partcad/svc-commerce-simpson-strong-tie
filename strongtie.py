@@ -9,7 +9,7 @@ One script, two plugins. PartCAD runs it with 'runpy', once per call, with the
 call as '__name__' and its input in the global 'request'; the answer is the
 global 'output'.
 
-* As the repository 'strongtie_repo' (``__name__ == "get"``) it serves
+* As the repository 'strongtie_europe' (``__name__ == "get"``) it serves
   Simpson Strong-Tie's European range as ``//pub/svc/commerce/simpson-strong-tie/europe``:
   a part per product code, built from the product's own 3D model - an IFC
   file, which PartCAD reads with its built-in 'ifc' part type - and bought by

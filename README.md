@@ -168,7 +168,7 @@ by the plugin's name:
 
 ```yaml
 parameters:
-  //pub/svc/commerce/simpson-strong-tie:strongtie_repo:
+  //pub/svc/commerce/simpson-strong-tie:strongtie_europe:
     source: preview      # the European range's simplified models, without fastener holes
   //pub/svc/commerce/simpson-strong-tie:strongtie_us:
     formats: stl         # the American range's meshes

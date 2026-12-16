@@ -3,14 +3,15 @@
 #
 # Published as //pub/svc/commerce/simpson-strong-tie, with the other stores.
 # Its external dependencies are the catalogues, one per range, each served to
-# the users of its countries: 'europe' (the plugin 'strongtie_repo', from the
+# the users of its countries: 'europe' (the plugin 'strongtie_europe', from the
 # BIM and CAD library at strongtie.lv, for the European Union and the United
 # Kingdom) and 'us' (the plugin 'strongtie_us', from strongtie.com, for the
 # United States). 'strongtie_us' is an enrich of //pub/svc/commerce/sap's
 # 'sap_commerce', a catalogue served by SAP Commerce's OCC API with every
-# site-specific thing a parameter, which keeps its category tree. The provider 'ottensten' is the
-# store of the European range: Ottensten, an online store in Latvia and
-# Lithuania. strongtie.py is 'strongtie_repo' and 'ottensten'. See the README.
+# site-specific thing a parameter, which keeps its category tree. The provider
+# 'ottensten' is the store of the European range: Ottensten, an online store in
+# Latvia and Lithuania. strongtie.py is 'strongtie_europe' and 'ottensten'. See
+# the README.
 name: //pub/svc/commerce/simpson-strong-tie
 
 desc: |
@@ -85,7 +86,7 @@ dependencies:
   # 'deps', so each of these dependencies is a whole tree.
   europe:
     type: external
-    plugin: :strongtie_repo
+    plugin: :strongtie_europe
     desc: >-
       Simpson Strong-Tie's European range, for users in the European Union and
       the United Kingdom: its BIM and CAD library at strongtie.lv, by product
@@ -126,7 +127,7 @@ providers:
         default: EUR
 
 repositories:
-  strongtie_repo:
+  strongtie_europe:
     type: basic
     path: strongtie.py
     desc: >-
