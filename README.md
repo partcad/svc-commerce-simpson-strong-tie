@@ -92,7 +92,9 @@ store that sells the product as an alias of its part too.
 (`LUS26`, `HDU2-SDS2.5`, `SDWS22600DB`), built from its IFC file, and bought
 by that code. strongtie.com is built on SAP Commerce, and its pages ask
 SAP Commerce's API, OCC, for everything they show; so does this catalogue,
-through `sap_commerce.py` (below), which `strongtie_us` enriches with
+through [`//pub/svc/commerce/sap`](https://github.com/partcad/svc-commerce-sap)'s
+`sap_commerce` - a catalogue of any site built on SAP Commerce, with every
+site-specific thing a parameter - which `strongtie_us` enriches with
 strongtie.com's API and the shape of its drawing finder.
 
 Its child packages are strongtie.com's own categories - `connectors`,
@@ -101,8 +103,8 @@ Its child packages are strongtie.com's own categories - `connectors`,
 `connectors/wood-construction-connectors/solid-sawn-lumber-connectors/face-mount-hangers-for-solid-sawn-lumber`
 - with **each product in one of them only**: the category strongtie.com
 files the product under, which is where its page is. The tree is kept in
-the package, in `us.json`: 161 categories and 3,620 product codes, each with
-its model's files and what it is called. Listing a category, and searching
+that package, as `catalogs/strongtie-us.json`: 161 categories and 3,620
+product codes, each with its model's files and what it is called. Listing a category, and searching
 (by code, or by the words of what a product is called), therefore asks
 strongtie.com for nothing; naming a product asks its drawing finder for the
 product's files, so that they are always strongtie.com's own. A product
@@ -118,66 +120,9 @@ their header that they are in inches, which PartCAD has not been seen to
 take into account. `LUS26;format=stl` names the STL file of a product that
 has both.
 
-The American range is sold at Home Depot and Lowe's, whose packages sell
-Simpson Strong-Tie's products as aliases of these parts; every category
-lists them as its suppliers.
-
-## sap_commerce.py: a catalogue served by SAP Commerce
-
-SAP Commerce (Hybris) is what many manufacturers' shops and catalogues are
-built on, and its storefronts are all built from one REST API, OCC:
-`https://<host>/occ/v2/<base site>/products/<code>`,
-`products/search?query=<text>:relevance:<facet>:<value>` and
-`catalogs/<catalog>/<version>`, the category tree. What OCC has no standard
-for is the CAD file of a product, which each site serves from a search of
-its own. So `sap_commerce.py` takes what differs from one site to the next
-as parameters, and is declared once, as `sap_commerce`, with no site, to be
-enriched (`type: enrich`) by each catalogue that is served this way. A value
-in a `with:` cannot hold `,`, `;` or `=`, which spell a part's parameters in
-its name, so a list is separated by blanks and a pair by a colon:
-
-| Parameter       | What it is                                                                  | strongtie.com                                        |
-|-----------------|-----------------------------------------------------------------------------|------------------------------------------------------|
-| `api`           | the OCC API of the base site                                                | `https://api-ordering.strongtie.com/occ/v2/sstpim`  |
-| `name`, `title` | the catalogue's short name (cache, User-Agent) and whose it is              | `strongtie-us`, `Simpson Strong-Tie`                 |
-| `storefront`    | the site whose pages the products are on                                    | `https://www.strongtie.com`                          |
-| `vendor`        | the vendor a part is bought from by its code                                | `simpson-strong-tie`                                 |
-| `packPattern`   | how many come in one of a code                                              | `-R(\d+)E?$` (`SSTB16-R50`: fifty)                   |
-| `countries`     | the users' countries it is for, separated by spaces                         | `US`                                                 |
-| `suppliers`     | the providers its products are quoted at, separated by spaces               | Home Depot's and Lowe's                              |
-| `catalog`       | the catalog the category tree is read from                                  | `sstb2bProductCatalog/Online`                        |
-| `index`         | the file in the package that keeps the tree                                 | `us.json`                                            |
-| `modelSearch`   | the URL of the site's search of its 3D models                               | `{api}/aggregatedSearch`                             |
-| `modelQuery`    | what it is asked, `name:value` pairs with `{query}` and `{page}`            | `v:{query} format:json page:{page} tab:drawing type:drawing` |
-| `modelResults`, `modelPages`, `modelPageSize` | where its answer's results and page count are, and how many to a page | `brResults.drawing.searchPageData.results`, ... |
-| `modelName`, `modelCode` | the field naming a result, and how a product code is read from it  | `drawingName`, `^(.+?) Multi View \(3d\)$`           |
-| `modelUrl`      | the field that is the file's URL                                            | `url`                                                |
-| `modelFormat`, `modelFormats` | the facet that is a file's format, and its values             | `fileType`, `ifc:IFC stl:STL`                        |
-| `modelFilter`   | facets that narrow the search to 3D models                                  | `drawingDimension:3D`                                |
-| `modelScale`    | what a format's files are scaled by                                         | `stl:25.4`                                           |
-
-A part is a product code that has a 3D model, as above. Without an `index`
-the catalogue is flat: it lists nothing, and names and finds any product
-code the model search knows. With one it is the tree: the index is written
-by the script itself,
-
-```shell
-python3 sap_commerce.py index partcad.yaml strongtie_us
-```
-
-from the site's category tree and every 3D model its search has, placing
-each product code in the category of its product's page - asked of
-`products/<code>`, else found by the site's product search as the product
-whose name has a model number that begins the code (`HDU` for
-`HDU2-SDS2.5`). For strongtie.com that is a few thousand requests, made
-once; run it again when the site's range changes, and read the diff.
-
-It depends on nothing but PartCAD's `plugin_models`, so that it can move to
-a package of its own when a second catalogue enriches it. Of the
-manufacturers' sites looked at, strongtie.com is the one whose OCC answers
-everything a catalogue needs without a login: SICK's (`www.sick.com/occ/v2`)
-answers a product by its code but not a search, and SCHUNK's and WAGO's are
-SAP Commerce with OCC closed to the public.
+The American range is sold at Home Depot and Lowe's, whose packages serve
+their Simpson Strong-Tie products, in their own categories, as aliases of
+these parts; every category lists them as its suppliers.
 
 ## The store
 
@@ -281,16 +226,16 @@ never asks for the cart: its link is for the user to open.
 
 ## Development
 
-`strongtie.py` is the European range and the store; `sap_commerce.py` is the
-SAP Commerce catalogue, and `us.json` the American range's tree. The tests
-run the scripts the way PartCAD does, against sites made up in the shape
-strongtie.lv, strongtie.com and Shopify answer in, and ask none of them for
-anything. They need PartCAD's `plugin_models`, which they find in an
+`strongtie.py` is the European range and the store; the American range is
+`strongtie_us`, whose plugin and tree are //pub/svc/commerce/sap's, and are
+tested there. The tests run the script the way PartCAD does, against a
+library made up in the shape strongtie.lv answers in and a storefront made up
+in Shopify's, and ask neither site for anything. They need PartCAD's `plugin_models`, which they find in an
 installed `partcad`, in `$PARTCAD_WRAPPERS`, or in a PartCAD checkout beside
 this one:
 
 ```shell
-$ pip install pytest pyyaml
+$ pip install pytest
 $ python -m pytest tests
 $ STRONGTIE_LIVE=1 python -m pytest tests   # and against strongtie.lv and ottensten.lv
 ```
@@ -298,6 +243,5 @@ $ STRONGTIE_LIVE=1 python -m pytest tests   # and against strongtie.lv and otten
 ## License
 
 Apache License 2.0; see [LICENSE](LICENSE). The models and the prices are Simpson
-Strong-Tie's and Ottensten's: nothing of theirs is in this repository but the
-names of strongtie.com's products and their files, in `us.json`, and the plugins
-fetch the rest when they are asked for.
+Strong-Tie's and Ottensten's: nothing of theirs is in this repository, and the
+plugins fetch them when they are asked for.

@@ -20,7 +20,7 @@ global 'output'.
   the United Kingdom, by the country PartCAD tells every plugin
   (``request["userInfo"]["country"]``); to anybody else it lists, finds and
   names nothing, and says why. The American range is ``us``, which
-  sap_commerce.py serves from strongtie.com.
+  //pub/svc/commerce/sap's 'sap_commerce' serves from strongtie.com.
 
   Its child packages are the range's product lines, each listing the products
   of the line that have a 3D model; any product code can be named in any of

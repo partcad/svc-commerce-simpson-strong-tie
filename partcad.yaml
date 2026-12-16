@@ -6,12 +6,11 @@
 # the users of its countries: 'europe' (the plugin 'strongtie_repo', from the
 # BIM and CAD library at strongtie.lv, for the European Union and the United
 # Kingdom) and 'us' (the plugin 'strongtie_us', from strongtie.com, for the
-# United States). 'strongtie_us' is an enrich of 'sap_commerce', a catalogue
-# served by SAP Commerce's OCC API with every site-specific thing a parameter,
-# and its category tree is kept in us.json. The provider 'ottensten' is the
+# United States). 'strongtie_us' is an enrich of //pub/svc/commerce/sap's
+# 'sap_commerce', a catalogue served by SAP Commerce's OCC API with every
+# site-specific thing a parameter, which keeps its category tree. The provider 'ottensten' is the
 # store of the European range: Ottensten, an online store in Latvia and
-# Lithuania. strongtie.py is 'strongtie_repo' and 'ottensten'; sap_commerce.py
-# is 'sap_commerce'. See the README.
+# Lithuania. strongtie.py is 'strongtie_repo' and 'ottensten'. See the README.
 name: //pub/svc/commerce/simpson-strong-tie
 
 desc: |
@@ -50,8 +49,9 @@ docs:
     `us`, for the United States, is strongtie.com's 3D models (`LUS26`), by
     the category strongtie.com files each product under, each product in one
     category only; the tree is kept in the package, so listing and searching
-    ask strongtie.com nothing. It is served by `sap_commerce`, a catalogue of
-    any site built on SAP Commerce, which `strongtie_us` enriches.
+    ask strongtie.com nothing. It is served by //pub/svc/commerce/sap's
+    `sap_commerce`, a catalogue of any site built on SAP Commerce, which
+    `strongtie_us` enriches.
 
     The store `ottensten` buys the European range at Ottensten (ottensten.lv,
     or ottensten.lt in Lithuania): its prices of whole packs, in euros before
@@ -150,125 +150,19 @@ repositories:
           (simplified, without its fastener holes) or 'auto' (as drawn where
           there is one, else simplified).
 
-  # A catalogue served by SAP Commerce's OCC API, which is what strongtie.com
-  # is built from and what many manufacturers' sites are: declared with no
-  # site, to be enriched by each catalogue that is served this way - as
-  # 'strongtie_us' is, below. See sap_commerce.py.
-  sap_commerce:
-    type: basic
-    path: sap_commerce.py
-    desc: A catalogue served by SAP Commerce (OCC), as a part per product code with a 3D model; enrich it with a site.
-    parameters:
-      api:
-        type: string
-        default: ""
-        desc: "The OCC API of the base site: https://<host>/occ/v2/<base site>."
-      name:
-        type: string
-        default: sap-commerce
-        desc: "A short name for the catalogue: its cache directory, its User-Agent, its messages."
-      title:
-        type: string
-        default: ""
-        desc: Whose catalogue it is, as a part's description says.
-      storefront:
-        type: string
-        default: ""
-        desc: "The site whose pages the products are on: a product's page is this and its OCC 'url'."
-      vendor:
-        type: string
-        default: ""
-        desc: The vendor a part is bought from by its product code ('vendor', 'sku'); empty for none.
-      packPattern:
-        type: string
-        default: ""
-        desc: A regular expression whose first group is how many come in one of a product code.
-      countries:
-        type: string
-        default: ""
-        desc: The users' countries the catalogue is for, separated by spaces; empty for everybody.
-      suppliers:
-        type: string
-        default: ""
-        desc: The providers every product is quoted at, separated by spaces.
-      catalog:
-        type: string
-        default: ""
-        desc: "The product catalog and its version, '<catalog>/<version>', that the category tree is read from."
-      index:
-        type: string
-        default: ""
-        desc: >-
-          The file in the package that keeps the category tree, each product
-          in one category: 'python3 sap_commerce.py index partcad.yaml
-          <repository>' writes it. Without one the catalogue lists nothing.
-      modelSearch:
-        type: string
-        default: ""
-        desc: "The site's search of its 3D models: its URL, with {api} in it for the 'api'."
-      modelQuery:
-        type: string
-        default: ""
-        desc: "What the model search is asked, 'name:value' separated by spaces, with {query} and {page} in it."
-      modelPageSize:
-        type: int
-        default: 10
-        desc: How many results the model search answers a page with.
-      modelResults:
-        type: string
-        default: results
-        desc: Where in its answer the model search's results are, as a dotted path.
-      modelPages:
-        type: string
-        default: pagination.numberOfPages
-        desc: Where in its answer the model search says how many pages there are, as a dotted path.
-      modelName:
-        type: string
-        default: name
-        desc: The field of a result that names it.
-      modelCode:
-        type: string
-        default: "^(.+)$"
-        desc: A regular expression that reads the product code from that name, as its first group.
-      modelUrl:
-        type: string
-        default: url
-        desc: The field of a result that is its file's URL.
-      modelFormat:
-        type: string
-        default: ""
-        desc: The facet, and the field of a result, that is a file's format.
-      modelFormats:
-        type: string
-        default: ""
-        desc: "The formats PartCAD reads, as the model search calls them: 'ifc:IFC stl:STL'."
-      modelFilter:
-        type: string
-        default: ""
-        desc: "Facets that narrow the model search to 3D models, 'facet:value ...'; results are held to them."
-      modelScale:
-        type: string
-        default: ""
-        desc: "What files of a format are scaled by to be the product's size: 'stl:25.4' for inches."
-      formats:
-        type: string
-        default: ""
-        desc: The formats to draw a product in, best first; empty is every format the site has, best first.
-      source:
-        type: string
-        default: auto
-        enum: [auto, original, preview]
-        desc: Which of a product's models; a SAP Commerce site has no simplified ones, so 'auto' or 'original'.
-
-  # Simpson Strong-Tie's American range: strongtie.com's 3D models, which its
-  # drawing finder ('aggregatedSearch', ten drawings a page) answers, named
-  # '<product code> Multi View (3d)'. Its STL files are in inches, which an
-  # STL file cannot say; its SAT files say so in a way PartCAD has not been
-  # seen to take into account, and are left out. The category tree, each
-  # product in the category strongtie.com files it under, is us.json.
+  # Simpson Strong-Tie's American range: strongtie.com is built on SAP
+  # Commerce, and is served by //pub/svc/commerce/sap's 'sap_commerce' - a
+  # catalogue of any site built on it, every site-specific thing a parameter -
+  # enriched here with strongtie.com's. Its 3D models are its drawing finder's
+  # ('aggregatedSearch', ten drawings a page), named '<product code> Multi View
+  # (3d)'. Its STL files are in inches, which an STL file cannot say; its SAT
+  # files say so in a way PartCAD has not been seen to take into account, and
+  # are left out. The category tree, each product in the category
+  # strongtie.com files it under, is kept in that package, as
+  # catalogs/strongtie-us.json.
   strongtie_us:
     type: enrich
-    source: sap_commerce
+    source: //pub/svc/commerce/sap:sap_commerce
     desc: >-
       Serves Simpson Strong-Tie's American range from strongtie.com, by
       category, as a part per product code - to users in the United States.
@@ -282,7 +176,7 @@ repositories:
       countries: US
       suppliers: //pub/svc/commerce/homedepot:homedepot //pub/svc/commerce/lowes:lowes
       catalog: sstb2bProductCatalog/Online
-      index: us.json
+      index: catalogs/strongtie-us.json
       modelSearch: "{api}/aggregatedSearch"
       modelQuery: "v:{query} format:json page:{page} tab:drawing type:drawing"
       modelPageSize: 10
