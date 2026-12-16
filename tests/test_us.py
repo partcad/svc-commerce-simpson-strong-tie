@@ -459,10 +459,11 @@ def test_a_part_s_file(ask):
     assert content.startswith(b"ISO-10303-21;") and b"C_LUS26_3D_CAD_MULT_Prod.ifc" in content
 
 
-def test_the_plugin_says_who_it_is(ask, site):
+def test_the_plugin_says_who_it_is(ask, site, sap):
     ask("objects/part/LUS26")
     assert site.user_agents == {
-        "Mozilla/5.0 (compatible; PartCAD-strongtie-us/1; +https://github.com/partcad/svc-commerce-sap)"
+        "Mozilla/5.0 (compatible; PartCAD-strongtie-us/%d; +https://github.com/partcad/svc-commerce-sap)"
+        % sap["CACHE_VERSION"]
     }
 
 

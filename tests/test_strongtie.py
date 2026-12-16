@@ -23,14 +23,18 @@ stock.
 import base64
 import json
 import os
+import re
 import runpy
+import shutil
+import sys
 import urllib.parse
 from pathlib import Path
 
 import plugin_models as pm
 import pytest
 
-SCRIPT = Path(__file__).resolve().parent.parent / "strongtie.py"
+PACKAGE = Path(__file__).resolve().parent.parent
+SCRIPT = PACKAGE / "strongtie.py"
 PROVIDER = "//pub/svc/commerce/simpson-strong-tie:ottensten"
 
 EXTENSIONS = {"IFC": "ifc", "STL": "stl", "SAT": "sat", "DWG": "dwg", "PDF": "pdf", "DRAWING_3D_REVIT": "rfa"}
@@ -212,6 +216,17 @@ OTTENSTEN_LV = [
 OTTENSTEN_LT = [
     shopify_product("akr", "Simpson Strong-Tie AKR kampas", ["Dydis"], [("AKR135G", "10.10", True, ["AKR135G"])])
 ]
+
+
+@pytest.fixture(autouse=True)
+def script_dir(monkeypatch, tmp_path):
+    """The script, run from a directory of its own: with a refused.json the test writes, not the package's."""
+    folder = tmp_path / "package"
+    folder.mkdir()
+    shutil.copy(PACKAGE / "strongtie.py", folder / "strongtie.py")
+    (folder / "refused.json").write_text(json.dumps({"refused": {}}), encoding="utf-8")
+    monkeypatch.setattr(sys.modules[__name__], "SCRIPT", folder / "strongtie.py")
+    return folder
 
 
 @pytest.fixture
@@ -442,6 +457,47 @@ def test_search(library):
     found = ask("search/part?q=AKR&limit=10")
     assert list(found) == ["AKR135G", "AKR135LG", "AKR95G"]
     assert found["AKR95G"]["vendor"] == "simpson-strong-tie"
+
+
+def refuse(script_dir, refused):
+    (script_dir / "refused.json").write_text(json.dumps({"refused": refused}), encoding="utf-8")
+
+
+def test_a_product_whose_model_is_no_part_is_left_out_and_said_why(library, script_dir):
+    refuse(
+        script_dir,
+        {
+            "AKR95G": {"reason": "its model is 2 solids, and a part is one", "checked": "2026-12-16"},
+            "AKR135LG": "it has faces that belong to no solid",
+        },
+    )
+    assert list(ask("objects/part", "connectors")) == ["AKR135G", "BSNN100/140"]
+    assert list(ask("search/part?q=AKR&limit=10")) == ["AKR135G"]
+    asked = len(library.requested)
+    assert ask("objects/part/akr95g") is None
+    assert "Simpson Strong-Tie akr95g is left out of the catalogue: its model is 2 solids, and a part is one" in (
+        pm.refusal()["message"]
+    )
+    assert ask("objects/part/AKR135LG") is None
+    assert "it has faces that belong to no solid (see refused.json in" in pm.refusal()["message"]
+    # Refused from the list alone: the library is not asked.
+    assert len(library.requested) == asked
+
+
+def test_a_list_that_cannot_be_read_leaves_nothing_out_and_says_so(library, script_dir, capsys):
+    (script_dir / "refused.json").write_text("{", encoding="utf-8")
+    assert "AKR95G" in ask("objects/part", "connectors")
+    assert "refused.json cannot be read, and nothing is left out" in capsys.readouterr().err
+    (script_dir / "refused.json").unlink()
+    assert "AKR95G" in ask("objects/part", "connectors")
+
+
+def test_the_package_s_list_says_why_each_product_is_refused():
+    listed = json.loads((PACKAGE / "refused.json").read_text(encoding="utf-8"))
+    assert "tools/check_parts.py" in listed["about"]
+    for code, entry in listed["refused"].items():
+        assert entry["reason"] and re.fullmatch(r"\d{4}-\d\d-\d\d", entry["checked"])
+        assert entry["part"] == "//pub/svc/commerce/simpson-strong-tie/europe:" + code
 
 
 def test_the_code_asked_for_comes_first(library):

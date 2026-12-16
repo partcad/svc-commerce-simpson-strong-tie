@@ -36,6 +36,16 @@ global 'output'.
   fills Ottensten's cart with them; ordering is done at Ottensten's checkout,
   which that link opens, and 'order' places nothing.
 
+**A product whose model PartCAD would not take as a part is left out**: one
+whose model is two solids, or faces that bound no solid - whatever PartCAD's
+own judgement of a part finds, or more than the one solid a part is. Which,
+and why, is ``refused.json`` beside this script (``{"refused": {"<code>":
+{"reason": ..., "checked": ..., "part": ...}}}``); such a product is in no
+listing and no search, and naming it is refused with that reason. The list is
+added to by //pub/svc/commerce/sap's ``tools/check_parts.py``, which builds
+products with PartCAD and judges them; take a product out once its model is
+right.
+
 What a part is drawn from is PartCAD's 'plugin_models' toolkit's to decide, as
 for every model site: a product's best file - IFC before a mesh, the model as
 drawn before its simplified one - unless the plugin's 'formats' and 'source'
@@ -45,6 +55,8 @@ when it turns a request away, and serves the files as ``files/<path>``.
 """
 
 import concurrent.futures
+import json
+import os
 import re
 import urllib.parse
 from datetime import datetime, timedelta, timezone
@@ -62,7 +74,8 @@ import plugin_models as pm
 # v3: served to users in the European Union and the United Kingdom only, and
 #     nothing elsewhere; the product lines are the children of 'europe'; 58
 #     files corrected for their 25.4.
-CACHE_VERSION = 3
+# v4: the products refused.json names are left out.
+CACHE_VERSION = 4
 
 PACKAGE = "//pub/svc/commerce/simpson-strong-tie"
 STORE = "ottensten"
@@ -173,6 +186,29 @@ MISSCALED = frozenset("""
 MISSCALED_FACTOR = 25.4
 # The export every one of them came from, as an IFC file's header names it.
 SUSPECT_EXPORT = re.compile(rb"FILE_NAME\s*\([^;]*'2024-06-14T[^;]*'TrimBimToIFC")
+
+# The products PartCAD would not take as a part, and why: refused.json, beside
+# this script (see the module's docstring).
+HERE = os.path.dirname(os.path.abspath(globals().get("__file__") or "."))
+REFUSED_FILE = "refused.json"
+
+
+def read_refused(path=None):
+    """{product code: why its model is not a part}; {} where the list cannot be read, which is said."""
+    path = path or os.path.join(HERE, REFUSED_FILE)
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            entries = (json.load(f) or {}).get("refused") or {}
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError, AttributeError) as e:
+        pm.warn("strongtie: %s cannot be read, and nothing is left out: %s" % (path, e))
+        return {}
+    return {
+        str(code): str((entry.get("reason") if isinstance(entry, dict) else entry) or "PartCAD does not take it")
+        for code, entry in entries.items()
+    }
+
 
 # A product code that says how many come with it: '-R50E' is a box of fifty
 # (SDW22600-R50E), as '-R50' is in Simpson Strong-Tie's own numbering.
@@ -288,11 +324,23 @@ class Catalogue(pm.Site):
             )
         return fmt, source
 
+    def refused(self):
+        """{product code: why its model is not a part}: refused.json, read once."""
+        if getattr(self, "_refused", None) is None:
+            self._refused = read_refused()
+        return self._refused
+
+    def refusal(self, code):
+        """Why the product 'code' names is left out, or None for one that is not."""
+        refused = self.refused()
+        return refused.get(code) or next((why for c, why in refused.items() if c.casefold() == code.casefold()), None)
+
     def chosen(self, models):
         """{product code: part config}, a part per model with a file the preferences choose, in order."""
         parts = {}
+        refused = self.refused()
         for model in models:
-            if not self.valid_id(model.id):
+            if not self.valid_id(model.id) or model.id in refused:
                 continue
             try:
                 parts[model.id] = self.part_config(model, self.choose(model))
@@ -491,6 +539,12 @@ class Europe(Catalogue):
         return model
 
     def model(self, model_id):
+        why = self.refusal((model_id or "").strip())
+        if why is not None:
+            raise pm.NotFound(
+                "strongtie: Simpson Strong-Tie %s is left out of the catalogue: %s (see %s in %s)"
+                % (model_id, why, REFUSED_FILE, HOMEPAGE)
+            )
         code, documents = self.product_documents(model_id)
         if code is None:
             raise pm.NotFound(

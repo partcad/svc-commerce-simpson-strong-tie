@@ -183,8 +183,20 @@ parameters:
 
 ## What the models are like
 
-They are Simpson Strong-Tie's, as its sites have them, and three things
+They are Simpson Strong-Tie's, as its sites have them, and four things
 about them are worth knowing:
+
+* **Some are not a part, and are left out.** A model that is two solids or
+  more - a column base drawn with its bolts, a bracket with its plate - or
+  holds faces that belong to no solid is not what PartCAD takes as a part,
+  so the product is in no listing and no search, and naming it is refused
+  with the reason. Which, and why, is `refused.json` for the European range
+  and the `refused` object of `catalogs/us.json` for the American one, each
+  entry with the day it was found and the part that was built. They are found
+  by building the products with PartCAD, by //pub/svc/commerce/sap's
+  `tools/check_parts.py`, never guessed; a product refused is not served, so to
+  check one again take it out of the list first, and take it out for good once
+  Simpson Strong-Tie's model is one solid.
 
 * **Fifty-eight of the European library's IFC files are 25.4 times too
   large.** They are the files Trimble's `TrimBimToIFC` wrote on 2024-06-14
