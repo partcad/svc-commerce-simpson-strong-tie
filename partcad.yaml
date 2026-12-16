@@ -181,7 +181,7 @@ repositories:
       catalog: sstb2bProductCatalog/Online
       # The tree, by the commit that holds it: a new tree is a new
       # declaration, which is what has PartCAD answer this catalogue afresh.
-      index: https://raw.githubusercontent.com/partcad/svc-commerce-simpson-strong-tie/f0607eefa9d1cffd4a2bcf659cfbc52dd824d48d/catalogs/us.json
+      index: https://raw.githubusercontent.com/partcad/svc-commerce-simpson-strong-tie/a71eb9d7b494eb9d08f3f105de44785c2e7ccb96/catalogs/us.json
       modelSearch: "{api}/aggregatedSearch"
       modelQuery: "v:{query} format:json page:{page} tab:drawing type:drawing"
       modelPageSize: 10
