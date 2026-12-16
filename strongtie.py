@@ -74,7 +74,8 @@ import plugin_models as pm
 # v3: served to users in the European Union and the United Kingdom only, and
 #     nothing elsewhere; the product lines are the children of 'europe'; 58
 #     files corrected for their 25.4.
-# v4: the products refused.json names are left out.
+# v4: the products refused.json names are left out; a code of several words is
+#     found by naming it.
 CACHE_VERSION = 4
 
 PACKAGE = "//pub/svc/commerce/simpson-strong-tie"
@@ -518,9 +519,18 @@ class Europe(Catalogue):
         return documents
 
     def product_documents(self, code):
-        """(the code as the library spells it, its documents), or (None, []) when the library has no such code."""
+        """(the code as the library spells it, its documents), or (None, []) when the library has no such code.
+
+        A code of several words ('CLR Plus SK 5x40') is asked for as a phrase
+        too: the library's search answers the words alone with the library at
+        large, and the code is not among the first pages of it.
+        """
         code = (code or "").strip()
-        found = [d for d in self.documents([("combine", code)], max_pages=MODEL_PAGES) if names(d, code)]
+        found = []
+        for asked in [code] + (['"%s"' % code] if " " in code and '"' not in code else []):
+            found = [d for d in self.documents([("combine", asked)], max_pages=MODEL_PAGES) if names(d, code)]
+            if found:
+                break
         if not found:
             return None, []
         spelled = next(c for d in found for c in codes_of(d) if c.casefold() == code.casefold())

@@ -86,7 +86,14 @@ class FakeLibrary:
 
     @staticmethod
     def matches(doc, query):
-        text = query.get("combine", "").casefold()
+        text = query.get("combine", "")
+        if len(text) > 1 and text[0] == text[-1] == '"':
+            text = text[1:-1]
+        elif " " in text.strip():
+            # strongtie.lv answers words it does not find as one code with the
+            # library at large.
+            text = ""
+        text = text.casefold()
         if text and not any(text in code.casefold() for code in doc["productCodes"]):
             return False
         if "fileFormat" in query and doc["drawingFormat"] != query["fileFormat"]:
@@ -148,6 +155,8 @@ CATALOGUE = (
     + product("CNA4.0X40S", lines=("G20_SST",), formats=("IFC",))
     + product("SDW22600-R50E", lines=("G20_SST", "A20_LV_SST"))
     + product("BSNN100/140", lines=("G10_SST",))
+    # A code of several words, which the library finds only as a phrase.
+    + product("CLR Plus SK 5x40", lines=("A40_LV_SST",), formats=("IFC",), simplified=False)
     # A product with no IFC model, and one with no 3D model at all.
     + product("ABR9015", lines=("G10_SST",), formats=("SAT",))
     + [document("ETA", "PDF", "DRAWING_2D", lines=("G30_SST",))]
@@ -405,6 +414,12 @@ def test_naming_a_product(library):
 
 def test_naming_a_product_spelled_another_way(library):
     assert ask("objects/part/akr135g")["sku"] == "AKR135G"
+
+
+def test_naming_a_product_whose_code_is_several_words(library):
+    clr = ask("objects/part/CLR Plus SK 5x40")
+    assert clr["sku"] == "CLR Plus SK 5x40" and clr["type"] == "ifc"
+    assert list(ask("objects/part", "outdoor-architecture")) == ["CLR Plus SK 5x40"]
 
 
 def test_naming_one_of_its_files(library):
