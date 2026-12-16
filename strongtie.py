@@ -74,8 +74,8 @@ import plugin_models as pm
 # v3: served to users in the European Union and the United Kingdom only, and
 #     nothing elsewhere; the product lines are the children of 'europe'; 58
 #     files corrected for their 25.4.
-# v4: the products refused.json names are left out; a code of several words is
-#     found by naming it.
+# v4: the products refused.json names are left out; a code of several words, or
+#     with a point in it, is found by naming it.
 CACHE_VERSION = 4
 
 PACKAGE = "//pub/svc/commerce/simpson-strong-tie"
@@ -521,15 +521,20 @@ class Europe(Catalogue):
     def product_documents(self, code):
         """(the code as the library spells it, its documents), or (None, []) when the library has no such code.
 
-        A code of several words ('CLR Plus SK 5x40') is asked for as a phrase
-        too: the library's search answers the words alone with the library at
-        large, and the code is not among the first pages of it.
+        A code the search does not find as it is is asked for as a phrase
+        too: the library's search takes a code of several words ('CLR Plus SK
+        5x40') or with a point in it ('TTSFS5.0X90') apart, and answers the
+        pieces with the library at large, or with another product.
         """
         code = (code or "").strip()
         found = []
-        for asked in [code] + (['"%s"' % code] if " " in code and '"' not in code else []):
-            found = [d for d in self.documents([("combine", asked)], max_pages=MODEL_PAGES) if names(d, code)]
-            if found:
+        for asked in [code] + (['"%s"' % code] if '"' not in code else []):
+            for document in self.documents([("combine", asked)], max_pages=MODEL_PAGES):
+                if names(document, code) and document not in found:
+                    found.append(document)
+            # Some of a product's documents can be among a plain search's
+            # first pages and its 3D model not: the phrase finds all of them.
+            if any(file_of(d) is not None for d in found):
                 break
         if not found:
             return None, []
@@ -616,11 +621,26 @@ class Europe(Catalogue):
     def find_in(self, text, limit=None, line=None):
         limit = limit or pm.DEFAULT_LIMIT
         fmt, category = self.listing_filter()
-        params = [("combine", text), ("fileFormat", fmt), ("drawingFormats", category)]
-        if line is not None:
-            params.append(("productRange", line[1]))
-        # A page holds a document per product, so this many pages hold the hits.
-        return self.ranked(self.parts(self.documents(params, max_pages=-(-limit // PAGE_SIZE))), text, limit)
+
+        def search(asked):
+            params = [("combine", asked), ("fileFormat", fmt), ("drawingFormats", category)]
+            if line is not None:
+                params.append(("productRange", line[1]))
+            # A page holds a document per product, so this many pages hold the hits.
+            return self.parts(self.documents(params, max_pages=-(-limit // PAGE_SIZE)))
+
+        def holds(found):
+            return any(text.casefold() in code.casefold() for code in found)
+
+        # As it is, and then as a phrase when no code found holds it (see
+        # 'product_documents'), whose hits are taken only if one does: words
+        # that are no code are answered as the library answers them.
+        found = search(text)
+        if not holds(found) and '"' not in text:
+            phrase = search('"%s"' % text)
+            if holds(phrase):
+                found = phrase
+        return self.ranked(found, text, limit)
 
     def line_url(self, line):
         return "%s/%s/product-lines/%s" % (SITE, LOCALE, line[0])

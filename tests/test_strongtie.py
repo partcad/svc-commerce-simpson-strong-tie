@@ -93,6 +93,9 @@ class FakeLibrary:
             # strongtie.lv answers words it does not find as one code with the
             # library at large.
             text = ""
+        elif "." in text and "0X" in text.upper():
+            # And a code with a point in it with another product.
+            text = "AKR"
         text = text.casefold()
         if text and not any(text in code.casefold() for code in doc["productCodes"]):
             return False
@@ -422,6 +425,11 @@ def test_naming_a_product_whose_code_is_several_words(library):
     assert list(ask("objects/part", "outdoor-architecture")) == ["CLR Plus SK 5x40"]
 
 
+def test_naming_a_product_whose_code_has_a_point_in_it(library):
+    assert ask("objects/part/CNA4.0X40")["sku"] == "CNA4.0X40"
+    assert any("combine=%22CNA4.0X40%22" in url for url in library.requested)
+
+
 def test_naming_one_of_its_files(library):
     assert ask("objects/part/AKR135G;source=preview")["path"].endswith("/c-akr135g-3d-cad-mult-prod-noholes.ifc")
     assert ask("objects/part/AKR135G;format=stl")["type"] == "stl"
@@ -519,6 +527,11 @@ def test_the_code_asked_for_comes_first(library):
     assert list(ask("search/part?q=CNA4.0X40S")) == ["CNA4.0X40S"]
     assert list(ask("search/part?q=cna4.0x40")) == ["CNA4.0X40", "CNA4.0X40S"]
     assert list(ask("search/part?q=40S&limit=5")) == ["CNA4.0X40S"]
+
+
+def test_words_that_are_no_code_are_answered_as_the_library_answers_them(library):
+    # Asked again as a phrase, which finds nothing: what the words found stands.
+    assert len(ask("search/part?q=angle bracket&limit=50")) > 0
 
 
 def test_search_in_a_product_line(library):
