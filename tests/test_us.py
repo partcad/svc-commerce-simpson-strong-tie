@@ -16,14 +16,20 @@ import base64
 import json
 import os
 import pathlib
+import re
 import runpy
+import subprocess
 import urllib.parse
 
 import plugin_models as pm
 import pytest
+import yaml
 
 PACKAGE = pathlib.Path(__file__).resolve().parent.parent
-INDEX_URL = "https://raw.githubusercontent.com/partcad/svc-commerce-simpson-strong-tie/main/catalogs/us.json"
+# The URL partcad.yaml names the tree by.
+INDEX_URL = yaml.safe_load((PACKAGE / "partcad.yaml").read_text(encoding="utf-8"))["repositories"]["strongtie_us"][
+    "with"
+]["index"]
 API = "https://api-ordering.strongtie.com/occ/v2/sstpim"
 FILES = "https://ssttoolbox.widen.net/content"
 
@@ -263,8 +269,12 @@ def ask(index, parameters, sap_commerce):
 
 def test_the_enrich_gives_the_site_and_the_base_its_defaults(parameters):
     assert parameters["api"] == API
-    # The tree this package keeps, at the URL GitHub serves it at.
-    assert parameters["index"] == INDEX_URL
+    # The tree this package keeps, at the URL GitHub serves it at, by the commit that holds it.
+    assert re.match(
+        r"^https://raw[.]githubusercontent[.]com/partcad/svc-commerce-simpson-strong-tie/"
+        r"[0-9a-f]{40}/catalogs/us[.]json$",
+        parameters["index"],
+    )
     assert parameters["countries"] == "US"
     assert parameters["modelCode"] == r"^(.+?) Multi View \(3d\)$"
     assert parameters["packPattern"] == r"-R(\d+)E?$"
@@ -491,6 +501,18 @@ def test_the_tree_kept_in_the_package_is_whole():
             assert (path + "/" + child if path else child) in packages
         assert entry["parts"] or entry["children"], path
     assert all(part["files"] for part in parts.values())
+
+
+def test_the_declaration_names_the_tree_this_checkout_keeps(parameters):
+    """A tree written again and committed is named by its commit, or PartCAD goes on serving the one before."""
+    commit = parameters["index"].split("/")[5]
+    try:
+        named = subprocess.run(
+            ["git", "show", "%s:catalogs/us.json" % commit], cwd=PACKAGE, capture_output=True, check=True
+        ).stdout
+    except (OSError, subprocess.CalledProcessError):
+        pytest.skip("this checkout does not have commit %s" % commit)
+    assert named == (PACKAGE / "catalogs" / "us.json").read_bytes(), "point 'index' at the commit of the new tree"
 
 
 # --- strongtie.com itself ------------------------------------------------------------

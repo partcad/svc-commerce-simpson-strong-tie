@@ -160,8 +160,9 @@ repositories:
   # files say so in a way PartCAD has not been seen to take into account, and
   # are left out. The category tree, each product in the category
   # strongtie.com files it under, is catalogs/us.json here, which the plugin
-  # reads at the URL GitHub serves it at: it runs in //pub/svc/commerce/sap,
-  # where a file of this package is not there to read.
+  # reads at the URL GitHub serves it at, by the commit that holds it: it runs
+  # in //pub/svc/commerce/sap, where a file of this package is not there to
+  # read.
   strongtie_us:
     type: enrich
     source: //pub/svc/commerce/sap:sap_commerce
@@ -178,7 +179,9 @@ repositories:
       countries: US
       suppliers: //pub/svc/commerce/homedepot:homedepot //pub/svc/commerce/lowes:lowes
       catalog: sstb2bProductCatalog/Online
-      index: https://raw.githubusercontent.com/partcad/svc-commerce-simpson-strong-tie/main/catalogs/us.json
+      # The tree, by the commit that holds it: a new tree is a new
+      # declaration, which is what has PartCAD answer this catalogue afresh.
+      index: https://raw.githubusercontent.com/partcad/svc-commerce-simpson-strong-tie/5cb5f134abe1a60d4f38623a68c07cbcca61c7a4/catalogs/us.json
       modelSearch: "{api}/aggregatedSearch"
       modelQuery: "v:{query} format:json page:{page} tab:drawing type:drawing"
       modelPageSize: 10

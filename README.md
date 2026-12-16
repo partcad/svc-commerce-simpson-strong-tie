@@ -106,8 +106,10 @@ files the product under, which is where its page is. The tree is kept in
 this package, as `catalogs/us.json`: 161 categories and 3,620 product codes,
 each with its model's files and what it is called. The plugin runs in
 //pub/svc/commerce/sap, where a file of this package is not there to read, so
-`strongtie_us` names the tree by the URL GitHub serves it at, on `main`, and
-the plugin fetches it and keeps it for a day. Listing a category, and searching
+`strongtie_us` names the tree by the URL GitHub serves it at - at the commit
+that holds it, so that a new tree is a new declaration, which is what has
+PartCAD answer the catalogue afresh rather than from what it kept - and the
+plugin fetches it and keeps it for a day. Listing a category, and searching
 (by code, or by the words of what a product is called), therefore asks
 strongtie.com for nothing; naming a product asks its drawing finder for the
 product's files, so that they are always strongtie.com's own. A product
@@ -253,6 +255,9 @@ model its drawing finder has - a few thousand requests, once:
 ```shell
 $ python3 ../svc-commerce-sap/sap_commerce.py index partcad.yaml strongtie_us catalogs/us.json
 ```
+
+Commit what it writes, push it, and then point `index` in `partcad.yaml` at
+that commit (a test holds the two together).
 
 ## License
 
