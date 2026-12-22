@@ -81,7 +81,8 @@ import plugin_models as pm
 #     with a point in it, is found by naming it.
 # v5: models.json, for refused.json: and the products it says are assemblies
 #     are served as assemblies.
-CACHE_VERSION = 5
+# v6: a 'step' assembly says nothing of 'bodies', which only an 'ifc' one reads.
+CACHE_VERSION = 6
 
 PACKAGE = "//pub/svc/commerce/simpson-strong-tie"
 STORE = "ottensten"
@@ -362,7 +363,10 @@ class Catalogue(pm.Site):
         if config.get("type") not in self.ASSEMBLY_TYPES or "scale" in config:
             return None
         assembly = {key: config[key] for key in self.ASSEMBLY_KEYS if key in config}
-        assembly["bodies"] = "parts"
+        # An 'ifc' assembly makes a part per element unless it says so; a
+        # 'step' one makes a part per solid of a product of several solids.
+        if config["type"] == "ifc":
+            assembly["bodies"] = "parts"
         components = self.assemblies().get(model.id, {}).get("components")
         assembly["desc"] = "%s %s: its 3D model, %s, as an assembly%s." % (
             self.TITLE,
