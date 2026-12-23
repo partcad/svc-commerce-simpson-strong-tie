@@ -23,9 +23,12 @@ desc: |
   (ottensten.lv) or Lithuania (ottensten.lt).
 url: https://www.strongtie.com/
 
-# The first PartCAD that reads IFC files ('type: ifc', built in) and whose
-# model-site toolkit, 'plugin_models', serves them.
-partcad: ">=0.10.97"
+# The first PartCAD that reads a product's model of several bodies as the 'ifc'
+# (or 'step') assembly this catalogue serves it as, a part per element and per
+# body, with nothing to say of it. An older one would serve an element of
+# several bodies as one part of them all. (IFC files themselves, 'type: ifc',
+# are read from 0.10.97.)
+partcad: ">=0.10.125"
 
 # A product is bought, not made: its part names Simpson Strong-Tie and the
 # product code to order it by, and its geometry is Simpson Strong-Tie's model.
