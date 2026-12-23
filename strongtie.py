@@ -39,8 +39,8 @@ global 'output'.
 **A product whose model PartCAD would not take as a part is left out**: one
 whose model is faces that bound no solid - whatever PartCAD's own judgement
 of a part finds. **One whose model is several bodies is an assembly**, where
-each body is one solid: its IFC file read as an 'ifc' assembly with ``bodies:
-parts``, a part per body, bought as one product by its code. Which, and why,
+each body is one solid: its IFC file read as an 'ifc' assembly, a part per
+body, bought as one product by its code. Which, and why,
 is ``models.json`` beside this script: its ``refused`` (``{"<code>":
 {"reason": ..., "checked": ..., "part": ...}}``), in no listing and no search
 and refused with that reason when it is named, and its ``assemblies``
@@ -82,7 +82,8 @@ import plugin_models as pm
 # v5: models.json, for refused.json: and the products it says are assemblies
 #     are served as assemblies.
 # v6: a 'step' assembly says nothing of 'bodies', which only an 'ifc' one reads.
-CACHE_VERSION = 6
+# v7: nor does an 'ifc' one: PartCAD reads either one way (0.10.125).
+CACHE_VERSION = 7
 
 PACKAGE = "//pub/svc/commerce/simpson-strong-tie"
 STORE = "ottensten"
@@ -363,10 +364,6 @@ class Catalogue(pm.Site):
         if config.get("type") not in self.ASSEMBLY_TYPES or "scale" in config:
             return None
         assembly = {key: config[key] for key in self.ASSEMBLY_KEYS if key in config}
-        # An 'ifc' assembly makes a part per element unless it says so; a
-        # 'step' one makes a part per solid of a product of several solids.
-        if config["type"] == "ifc":
-            assembly["bodies"] = "parts"
         components = self.assemblies().get(model.id, {}).get("components")
         assembly["desc"] = "%s %s: its 3D model, %s, as an assembly%s." % (
             self.TITLE,

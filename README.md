@@ -191,7 +191,7 @@ about them are worth knowing:
   the product is in no listing and no search, and naming it is refused with
   the reason. A model of several bodies - a hanger and the bolts through it -
   is an **assembly** where each body is one solid: its file read as an `ifc`
-  assembly with `bodies: parts` (or a `step` one, which needs no saying), a part per body, bought as one
+  (or a `step`) assembly, a part per body, bought as one
   product by its code; it is listed, found and named as an assembly. Which,
   and why, is `models.json` for the European range and the `refused` and
   `assemblies` objects of `catalogs/us.json` for the American one, each entry
@@ -199,9 +199,9 @@ about them are worth knowing:
   building the products with PartCAD, by //pub/svc/commerce/sap's
   `tools/check_parts.py`, never guessed; a product in either list is not
   served as a part, so to check one again take it out of its list first.
-  Reading a model's bodies as parts needs a PartCAD that knows an `ifc`
-  assembly's `bodies` and makes a STEP product of several solids a part per
-  solid (partcad/partcad#1070).
+  Reading a model's bodies as parts needs a PartCAD that makes an IFC element
+  or a STEP product of several solids a part per solid: 0.10.125 or later
+  (partcad/partcad#1070, partcad/partcad#1093).
 * **Fifty-eight of the European library's IFC files are 25.4 times too
   large.** They are the files Trimble's `TrimBimToIFC` wrote on 2024-06-14
   (the SDW, SWD, CSA, TTF, TTFA, TTUFS, DSIX, DSPIX and SSF screws), and one

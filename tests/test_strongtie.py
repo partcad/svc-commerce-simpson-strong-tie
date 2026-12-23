@@ -534,7 +534,7 @@ def test_a_product_whose_model_is_several_bodies_is_an_assembly(library, script_
     assert ask("meta")["objectKinds"] == ["part", "assembly"]
     assert list(ask("objects/part", "connectors")) == ["AKR135G", "AKR135LG", "BSNN100/140"]
     (akr,) = ask("objects/assembly", "connectors").values()
-    assert akr["type"] == "ifc" and akr["bodies"] == "parts" and "parameters" not in akr
+    assert akr["type"] == "ifc" and "bodies" not in akr and "parameters" not in akr
     assert akr["vendor"] == "simpson-strong-tie" and akr["sku"] == "AKR95G"
     assert akr["path"].startswith("AKR95G/") and akr["path"].endswith(".ifc")
     assert (
@@ -548,7 +548,7 @@ def test_a_product_whose_model_is_several_bodies_is_an_assembly(library, script_
 def test_an_assembly_is_named_as_one(library, script_dir):
     refuse(script_dir, {}, {"AKR95G": {"checked": "2026-12-16", "components": 3}})
     named = ask("objects/assembly/akr95g")
-    assert named["type"] == "ifc" and named["bodies"] == "parts" and named["sku"] == "AKR95G"
+    assert named["type"] == "ifc" and "bodies" not in named and named["sku"] == "AKR95G"
     assert base64.b64decode(ask("files/" + named["path"])).startswith(b"ISO-10303-21;")
     assert ask("objects/part/AKR95G") is None
     assert "Simpson Strong-Tie AKR95G is an assembly - its model is several bodies" in pm.refusal()["message"]
